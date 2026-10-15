@@ -2,6 +2,7 @@ import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { fetchNixPublicProfiles } from '../services/nixService';
 import { getCapturePolicyForSender } from '../services/capturePolicyService';
 import { chatPeerProfileFromInboxBundle } from '../lib/chatTimeline';
+import { viewerCapturePolicyQueryOptions } from '../lib/capturePolicy';
 import type { InboxBundle } from '../lib/inboxQuery';
 import { queryKeys } from '../lib/queryKeys';
 import { viewerSenderName } from '../lib/viewerPresentation';
@@ -20,14 +21,10 @@ export function useViewerSenderData({
   queryClient,
 }: ViewerSenderDataOptions) {
   'use no memo';
-  const { data: capturePolicy = 'deny', isPending: capturePolicyPending } = useQuery({
-    queryKey: queryKeys.capturePolicyForSender(senderId ?? null),
-    queryFn: async () => {
-      if (!senderId) return 'deny';
-      return getCapturePolicyForSender(senderId);
-    },
-    staleTime: 60_000,
-  });
+  // Granted by the sender (Friend detail on their phone). Fails closed: an error leaves `deny`.
+  const { data: capturePolicy = 'deny', isPending: capturePolicyPending } = useQuery(
+    viewerCapturePolicyQueryOptions(senderId ?? null, getCapturePolicyForSender),
+  );
 
   // Same cache entry as the chat header (DB-7): from the inbox bundle at once, then refreshed.
   const senderProfileQuery = useQuery({

@@ -668,14 +668,15 @@ RETURNS TEXT
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
+  -- The sender grants it: their row (owner = sender, friend = me).
   SELECT COALESCE(
     (
       SELECT scp.capture_policy
       FROM public.nix_capture_prefs scp
-      WHERE scp.owner_user_id = auth.uid()
-        AND scp.friend_user_id = sender_id
+      WHERE scp.owner_user_id = sender_id
+        AND scp.friend_user_id = (SELECT auth.uid())
       LIMIT 1
     ),
     'deny'

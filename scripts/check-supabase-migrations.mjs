@@ -76,6 +76,7 @@ const expected = [
   '20261015101000_moderation_evidence_allow_audio.sql',
   '20261015102000_child_safety_report_reason.sql',
   '20261015103000_privacy_retention_fixes.sql',
+  '20261015110000_capture_policy_sender_grant.sql',
 ];
 
 const actual = (await readdir(migrationsDir)).filter((name) => name.endsWith('.sql')).sort();
@@ -150,6 +151,19 @@ for (const marker of [
   'FROM public.nix_capture_prefs',
 ]) {
   if (!hardening.includes(marker)) failures.push(`RPC rename hardening is missing ${marker}`);
+}
+
+// The sender grants screenshot and save to the receiver (Friend detail writes the sender's row).
+const capturePolicy = await readFile(
+  path.join(migrationsDir, '20261015110000_capture_policy_sender_grant.sql'),
+  'utf8'
+);
+for (const marker of [
+  'CREATE OR REPLACE FUNCTION public.get_capture_policy_for_sender',
+  'prefs.owner_user_id = sender_id',
+  'prefs.friend_user_id = (SELECT auth.uid())',
+]) {
+  if (!capturePolicy.includes(marker)) failures.push(`capture policy migration is missing ${marker}`);
 }
 
 const config = await readFile(path.join(root, 'supabase', 'config.toml'), 'utf8');
