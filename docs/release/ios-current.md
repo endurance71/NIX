@@ -6,6 +6,38 @@
 
 ## App Review candidate — 1.0.13 (17), 2026-11-11
 
+**Rejected 2026-11-24, Guideline 2.1(a) — Information Needed** (build 17, iPad Air 11-inch (M3)): Apple could not
+access the app and asked for demo accounts with pre-populated content. The reviewer signed in to demo account A at
+05:36 UTC, so the login worked. The accounts were broken instead: on 2026-10-15 account A had blocked account B (an
+earlier reviewer tested Block), and `block_user` also deletes the friendship. A had no friends and the pair had no
+messages or NiXes, while the Notes said "already connected, do not send a new friend request".
+
+Fix (production data only, no new binary):
+
+- One SQL transaction: removed the `user_blocks` row A→B, inserted one `accepted` friendship, inserted 6 saved
+  `text_messages` in both directions (`saved_at` set, `expires_at` = 9999-12-31, so they do not expire), and deleted
+  the push jobs these inserts created, so no push reached the demo devices. RLS checks as each user: both can send,
+  B sees 1 friendship and 6 messages.
+- From a Release simulator build signed in as A: sent a photo and a 5 s video to B through the gallery. Both uploads
+  are `completed`, moderation `approved` (max severity 0), and the NiXes wait unviewed on B.
+- Both demo logins were checked in the app with the credentials from ASC. B's inbox shows the new NiX and 5 unread
+  items. A is a private account, so a re-invite after a Block must go from A to B.
+- App Review Notes updated via the ASC API: the two "do not send a new friend request" lines were replaced with what
+  the pair contains, that NiXes disappear after viewing, and how to undo a Block (3973/4000 characters). Sign-In
+  Information was not changed.
+- The ASC API returned 403 `REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED` until the owner accepted the new agreement in
+  ASC → Business.
+
+**China mainland removed from availability (owner's decision, 174 regions):** "Update Review" was refused because
+China mainland now requires a Security Assessment and an AI-generated content declaration in App Compliance. Nothing
+was declared. Restoring China needs both first.
+
+**Resubmitted 2026-11-24 11:03 (CET), build 17:** reply
+[apple-review-reply-2026-11-24.en.md](apple-review-reply-2026-11-24.en.md), then Update Review and Resubmit to App
+Review. The version and the submission are **WAITING_FOR_REVIEW**. Before every resubmission, check that the demo
+pair is not blocked, is still friends and has content. Until App Review decides, publish an OTA to `production` only
+for a critical fix.
+
 **Rejected 2026-11-11, Guideline 5.1.1(iv)** (build 16, iPhone 17 Pro Max, iOS 27.0.1): the welcome step "Camera and
 microphone" asked with "Allow Access" and offered "Not Now", and after "Don't Allow" the camera tab showed a full-screen
 "Open Settings" button. Apple attached two screenshots of exactly these screens.
