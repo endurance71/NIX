@@ -390,6 +390,7 @@ function landing(t) {
     <link rel="canonical" href="https://nix.shipapp.pl${t.lang === 'pl' ? '/' : '/en/'}" />
     <link rel="alternate" hreflang="pl" href="https://nix.shipapp.pl/" />
     <link rel="alternate" hreflang="en" href="https://nix.shipapp.pl/en/" />
+    <link rel="alternate" type="text/markdown" href="https://nix.shipapp.pl${t.lang === 'pl' ? '/' : '/en/'}index.html.md" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="preload" href="/img/welcome.jpg" as="image" />

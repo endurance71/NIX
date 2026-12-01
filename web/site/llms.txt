@@ -1,0 +1,27 @@
+# NiX
+
+> NiX to prywatny komunikator na iPhone’a: zdjęcia, filmy, wiadomości i głosówki, które znikają, tylko dla Twoich ludzi. Bez obcych, bez reklam, bez śledzenia. NiX is a private iPhone messenger for disappearing photos, videos, messages and voice notes, shared only with your people.
+
+NiX to marka ShipApp (https://shipapp.pl). Kontakt: nix@shipapp.pl. Każda strona ma wersję Markdown pod adresem strony z dopiskiem index.html.md. Every page has a Markdown copy at its address + index.html.md.
+
+## Polski
+
+- [NiX — prywatne chwile z najbliższymi](https://nix.shipapp.pl/index.html.md): NiX to prywatny komunikator na iPhone’a: zdjęcia, filmy, wiadomości i głosówki, które znikają — tylko dla Twoich ludzi. Bez obcych, bez reklam, bez śledzenia.
+- [Pomoc · NiX Now Chat](https://nix.shipapp.pl/support/index.html.md)
+
+## English
+
+- [NiX — private moments with your people](https://nix.shipapp.pl/en/index.html.md): NiX is a private iPhone messenger for photos, videos, messages and voice notes that disappear — only for your people. No strangers, no ads, no tracking.
+- [Support · NiX Now Chat](https://nix.shipapp.pl/support/en/index.html.md)
+
+## Inne serwisy ShipApp
+
+- [ShipApp, the studio behind NiX](https://shipapp.pl/llms.txt)
+- [Alvuna: Home Assistant on the TV](https://alvuna.shipapp.pl/llms.txt)
+
+## Optional
+
+- [Polityka prywatności · NiX Now Chat](https://nix.shipapp.pl/privacy/index.html.md)
+- [Regulamin · NiX Now Chat](https://nix.shipapp.pl/terms/index.html.md)
+- [Privacy policy · NiX Now Chat](https://nix.shipapp.pl/privacy/en/index.html.md)
+- [Terms of service · NiX Now Chat](https://nix.shipapp.pl/terms/en/index.html.md)
