@@ -1,20 +1,6 @@
 {
-  "reviewedAt": "2026-10-08",
-  "reviewBy": "2026-11-08T00:00:00Z",
-  "exceptions": [
-    {
-      "package": "node-forge",
-      "version": "1.4.0",
-      "advisory": "https://github.com/advisories/GHSA-86w9-cpqp-85rv",
-      "scope": "Expo CLI and Node code-signing tooling; not imported by application code. Expo Updates certificate signing is not configured. Native verification does not execute this JS implementation.",
-      "upstream": "https://github.com/digitalbazaar/forge/issues/1149"
-    },
-    {
-      "package": "braces",
-      "version": "3.0.3",
-      "advisory": "https://github.com/advisories/GHSA-vfj7-8cjw-p6xm",
-      "scope": "Build and developer glob matching via patch-package, React Doctor and Metro. The iOS application does not import these packages or accept external glob patterns.",
-      "upstream": "https://github.com/micromatch/braces/issues/70"
-    }
-  ]
+  "reviewedAt": "2026-12-08",
+  "reviewBy": "2027-01-08T00:00:00Z",
+  "notes": "2026-12-08: npm audit reports no high or critical findings after node-forge 1.4.4, cross-spawn 7.1.2, ws 8.23.1, body-parser, decode-uri-component 0.5.1 (query-string override) and expo-mcp 0.3.1 (zod 4). The node-forge and braces exceptions from 2026-10-08 are no longer needed and were removed. Remaining findings are moderate and come from Expo CLI, Sentry tooling and the expo-mcp dev server. expo-mcp is a local dev tool; SDK 58 recommends ~0.2.1, which still depends on vulnerable zod 3, so package.json excludes it from `expo install --check`.",
+  "exceptions": []
 }

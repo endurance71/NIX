@@ -16,6 +16,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
+import { REALTIME_STUB_SQL } from "./lib/realtime-stub-sql.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -378,6 +379,32 @@ export async function runIsolatedMigrationVerify(deps = {}) {
       return;
     }
     log("AUTH_USERS_COMPAT_OK");
+
+    const realtime = await run(
+      "docker",
+      [
+        "exec",
+        "-e",
+        `PGPASSWORD=${PGPASSWORD}`,
+        container,
+        "psql",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-U",
+        "supabase_admin",
+        "-d",
+        "postgres",
+        "-c",
+        REALTIME_STUB_SQL,
+      ],
+      { env: buildStrippedChildEnv({ PATH: process.env.PATH, HOME: process.env.HOME }) },
+    );
+    if (realtime.status !== 0) {
+      console.error("PARTIAL: realtime stubs failed", realtime.stderr || realtime.stdout);
+      tryExit = 2;
+      return;
+    }
+    log("REALTIME_STUB_OK");
 
     const files = readdirSync(MIGRATIONS_DIR)
       .filter((f) => f.endsWith(".sql"))
