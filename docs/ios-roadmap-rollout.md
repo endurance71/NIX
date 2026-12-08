@@ -28,15 +28,18 @@ EXPO_PUBLIC_INTERNAL_TESTFLIGHT_ROADMAP_ENABLED=true
 ```
 
 Każdą powierzchnię można jawnie wyłączyć wartością `false`, także w buildzie
-wewnętrznym. Build `1.0.5 (8)` odkłada udostępniane linki zaproszeń na później:
+wewnętrznym. Od buildu `1.0.5 (8)` udostępniane linki zaproszeń były wyłączone
+(`EXPO_PUBLIC_SHARE_INVITES_ENABLED=false`). Od 2026-12-08 `.env.production` trzyma
+je włączone, bo nix.shipapp.pl serwuje już `/invite/<token>` i AASA
+(`docs/website.md`), a `check:internal-testflight-config` pilnuje tej wartości:
 
 ```text
-EXPO_PUBLIC_SHARE_INVITES_ENABLED=false
+EXPO_PUBLIC_SHARE_INVITES_ENABLED=true
 ```
 
-QR i dodawanie po username pozostają dostępne. Migracje, RPC, Associated
-Domains i kod zaproszeń pozostają addytywnie w projekcie, ale klient nie tworzy,
-nie obsługuje ani nie realizuje tokenów `share`.
+Rollback: wartość `false` chowa „Udostępnij zaproszenie” i sprawia, że aplikacja
+ignoruje linki `/invite/<token>` (`src/lib/deepLink.ts`); QR i dodawanie po
+username działają dalej.
 
 W produkcji powierzchnie są domyślnie wyłączone i można je włączać niezależnie.
 Publiczny kandydat (2026-09-05) trzyma jawnie:

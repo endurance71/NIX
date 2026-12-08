@@ -65,8 +65,9 @@ for (const variableName of ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_AN
     failures.push(`Release environment validator is missing: ${variableName}`);
   }
 }
-if (!/^EXPO_PUBLIC_SHARE_INVITES_ENABLED=false$/m.test(productionEnv)) {
-  failures.push('shared invite links must remain explicitly disabled for the current internal build');
+// Enabled 2026-12-08, once nix.shipapp.pl served /invite/<token> and the AASA (docs/website.md).
+if (!/^EXPO_PUBLIC_SHARE_INVITES_ENABLED=true$/m.test(productionEnv)) {
+  failures.push('shared invite links must be explicitly enabled (nix.shipapp.pl hosts /invite/ and the AASA)');
 }
 if (!/^EXPO_PUBLIC_PRODUCT_ANALYTICS_ENABLED=false$/m.test(productionEnv)) {
   failures.push('product analytics must remain explicitly disabled for the public candidate');
