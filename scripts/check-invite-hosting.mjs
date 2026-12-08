@@ -60,6 +60,7 @@ if (!authConfirmHtml.includes('history.replaceState')) {
 }
 if (!html.includes('<meta name="referrer" content="no-referrer"')) failures.push('invite page must not leak the token as a referrer');
 if (!html.includes('og:image')) failures.push('invite page must carry a link preview image');
+if (!html.includes("'nix://friend-invite?token='")) failures.push('invite page must offer to open the invite in NiX');
 for (const [path, marker] of publicPages) {
   const content = await readFile(`web/site/${path}index.html`, 'utf8');
   validatePublicPage(path, content, marker, 'local');
