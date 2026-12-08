@@ -20,8 +20,18 @@ owner's request). Fewer false "offline" banners:
 - session verification retries with backoff while online.
 
 Checked before publishing: lint, typecheck, 1188 tests, `check:ios-config`, `check:release-env`. The EAS `production`
-anon key matches the local `.env`. Not yet checked on a device. **Merge PR #61 before the next OTA from `main`**, or
-the next update drops this fix.
+anon key matches the local `.env`. Not yet checked on a device. PR #61 was merged into `main` the same day (`b5a066d`).
+
+Second OTA for runtime 1.1.0 (2026-12-08): update group `5e2e8669-d862-42f9-b4fd-72f9d161c58a`, channel `production`,
+environment `production`, iOS only, source `b8a475a` (`main` at `b5a066d` + PR #63, published before the merge at the
+owner's request). Changes to the connection banner:
+
+- it appears only after 3 s;
+- it says "Łączenie…" / "Connecting…" with a spinner while the network is back but the session is still being verified;
+- the chat header and settings list follow the banner.
+
+Same checks as the first OTA, with 1193 tests. Not yet checked on a signed-in device. **Merge PR #63 before the next
+OTA from `main`**, or the next update drops this change.
 
 ## Released — 1.0.13 (17), 2026-12-08
 
