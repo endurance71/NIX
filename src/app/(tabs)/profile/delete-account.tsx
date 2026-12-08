@@ -18,6 +18,10 @@ import { SettingsListScreen } from '../../../components/ui/settings-list-screen'
 import { runWithFinally } from '../../../lib/runWithFinally';
 import { getAuthFormErrorKey } from '../../../lib/authFormError';
 import { queryKeys } from '../../../lib/queryKeys';
+import {
+  accountDeletionConfirmationMatches,
+  isAccountDeletionDisabled,
+} from '../../../lib/accountDeletionConfirmation';
 
 export default function DeleteAccountScreen() {
   const { t } = useTranslation();
@@ -42,12 +46,15 @@ export default function DeleteAccountScreen() {
   }, [authLoading, user]);
 
   // The username or the account e-mail; either one shows the person means this account.
-  const typedConfirmation = confirmation.trim().replace(/^@/, '').toLowerCase();
-  const confirmationMatches = Boolean(typedConfirmation) && (
-    (Boolean(username) && typedConfirmation === username.toLowerCase())
-    || (Boolean(user?.email) && typedConfirmation === user?.email?.toLowerCase())
-  );
-  const disabled = !canUseNetworkSession || loading || !confirmationMatches || (hasPassword && !password);
+  const confirmationMatches = accountDeletionConfirmationMatches(confirmation, username, user?.email);
+  const disabled = isAccountDeletionDisabled({
+    canUseNetworkSession,
+    loading,
+    confirmationMatches,
+    hasPassword,
+    password,
+  });
+  const inputsEditable = canUseNetworkSession && !loading;
 
   const removeAccount = async () => {
     if (!confirmationMatches) return setError(t('profile.deleteAccountConfirmationError'));
@@ -109,7 +116,7 @@ export default function DeleteAccountScreen() {
               placeholder={t('profile.deleteAccountPasswordLabel')}
               secureTextEntry
               autoComplete="current-password"
-              editable={canUseNetworkSession && !loading}
+              editable={inputsEditable}
               onChangeText={(value) => {
                 setPassword(value);
                 setError(null);
@@ -128,7 +135,7 @@ export default function DeleteAccountScreen() {
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="off"
-            editable={canUseNetworkSession && !loading}
+            editable={inputsEditable}
             onChangeText={(value) => {
               setConfirmation(value);
               setError(null);

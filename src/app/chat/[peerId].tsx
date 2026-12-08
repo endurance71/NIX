@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { Alert, Pressable, View, Text, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams, Stack, type Href } from 'expo-router';
-import { useChatScreen } from '../../hooks/useChatScreen';
+import { useChatScreen, type ChatScreenViewModel } from '../../hooks/useChatScreen';
 import { CHAT_PEER_REPORT_REASONS } from '../../components/chat/ChatHeaderMenu';
 import { ChatScreenSurface } from '../../components/chat/ChatScreenSurface';
 import { AvatarCircle } from '../../components/ui/avatar-circle';
@@ -17,6 +17,11 @@ import { useConnectionBanner } from '../../hooks/useConnectionBanner';
 import { PeerStreakBadge, usePeerFriendshipBadgeText } from '../../components/friend/StreakBadge';
 import { useInboxPreferences } from '../../hooks/useInboxPreferences';
 import type { ReportReason } from '../../services/safetyService';
+import {
+  chatHeaderAccessibilityLabel,
+  chatHeaderIdentity,
+  type ChatHeaderIdentity,
+} from '../../lib/chatHeaderIdentity';
 
 
 const renderNoHeaderBackground = () => null;
@@ -98,13 +103,9 @@ function ChatHeaderTitle({
   );
 }
 
-export default function ChatScreen() {
-  const { peerId } = useLocalSearchParams<{ peerId: string }>();
-  const vm = useChatScreen(peerId ?? '');
-  const { colors } = useAppTheme();
+/** Pin and the confirmed peer actions (report, block, delete) of the header's „more” menu. */
+function useChatPeerMenu(vm: ChatScreenViewModel, peerId: string | undefined, confirmUsername: string | null) {
   const { user, canUseNetworkSession } = useAuth();
-  // The header turns opaque to make room for the connection banner, in step with it.
-  const connectionBannerVisible = useConnectionBanner() !== null;
   // Same server-synced pins as the inbox row menu (shared query cache), so both menus agree.
   const preferences = useInboxPreferences({
     currentUserId: user?.id ?? '',
@@ -115,12 +116,6 @@ export default function ChatScreen() {
   const togglePin = () => {
     if (peerId) void preferences.setPinned(peerId, !pinned);
   };
-
-  const displayName = vm.peerProfile?.display_name?.trim() || null;
-  const username = vm.peerProfile?.username ? `@${vm.peerProfile.username}` : null;
-  const title = displayName || username || vm.t('chat.title');
-  const fallbackInitial = (displayName || vm.peerProfile?.username || '?').charAt(0);
-  const confirmUsername = vm.peerProfile?.username ?? null;
 
   // Picking a reason in the submenu used to submit at once; reporting is confirmed first, like
   // the inbox flow (an explicit, cancellable step before anything is sent).
@@ -167,10 +162,23 @@ export default function ChatScreen() {
     );
   };
 
-  // Stable header options (PERF-10): `Stack.Screen` calls `setOptions` whenever this object
-  // changes, so it is rebuilt only when what the header shows changes.
+  return { pinned, togglePin, requestReport, requestBlock, requestDelete };
+}
+
+/**
+ * Stable header options (PERF-10): `Stack.Screen` calls `setOptions` whenever this object
+ * changes, so it is rebuilt only when what the header shows changes.
+ */
+function useChatHeaderOptions(
+  vm: ChatScreenViewModel,
+  peerId: string | undefined,
+  identity: ChatHeaderIdentity,
+) {
+  const { colors } = useAppTheme();
+  // The header turns opaque to make room for the connection banner, in step with it.
+  const connectionBannerVisible = useConnectionBanner() !== null;
   const { t, peerAvatarUrl, peerAvatarPath, isMuted, peerTyping } = vm;
-  const avatarEmoji = vm.peerProfile?.avatar_emoji ?? null;
+  const { title, fallbackInitial, avatarEmoji } = identity;
   const openPeerProfile = useStableHandler(() => {
     if (!peerId) return;
     // The friend detail route is added separately; cast so typed routes do not depend on it.
@@ -178,14 +186,12 @@ export default function ChatScreen() {
   });
   const typingLabel = peerTyping ? t('chat.typing') : null;
   const friendshipBadge = usePeerFriendshipBadgeText(peerId);
-  const headerA11yLabel = [
+  const headerA11yLabel = chatHeaderAccessibilityLabel([
     title,
-    friendshipBadge?.accessibilityLabel ?? null,
+    friendshipBadge?.accessibilityLabel,
     isMuted ? t('chat.mutedA11y') : null,
     typingLabel,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  ]);
   const headerA11yHint = t('chat.headerProfileHint');
   const headerTitle = useCallback(
     () => (
@@ -217,7 +223,7 @@ export default function ChatScreen() {
       typingLabel,
     ],
   );
-  const headerOptions = useMemo(
+  return useMemo(
     () => ({
       headerBackButtonDisplayMode: 'minimal' as const,
       headerTintColor: colors.accentText,
@@ -231,6 +237,19 @@ export default function ChatScreen() {
     }),
     [colors.accentText, colors.systemBackground, connectionBannerVisible, headerTitle],
   );
+}
+
+export default function ChatScreen() {
+  const { peerId } = useLocalSearchParams<{ peerId: string }>();
+  const vm = useChatScreen(peerId ?? '');
+  const { colors } = useAppTheme();
+  const identity = chatHeaderIdentity(vm.peerProfile, vm.t('chat.title'));
+  const { pinned, togglePin, requestReport, requestBlock, requestDelete } = useChatPeerMenu(
+    vm,
+    peerId,
+    identity.confirmUsername,
+  );
+  const headerOptions = useChatHeaderOptions(vm, peerId, identity);
 
   return (
     <>

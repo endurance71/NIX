@@ -33,6 +33,7 @@ import {
   isNativeSettingsToggleEnabled,
   resolveNativeSettingsRowKind,
 } from '../../lib/nativeSettingsRow';
+import { resolveNativeSettingsRowColors } from '../../lib/nativeSettingsRowColors';
 import {
   APP_ICON_SIZE,
   resolveAppIconName,
@@ -179,16 +180,10 @@ export function NativeSettingsRow({
 }: NativeSettingsRowProps) {
   const { colors } = useAppTheme();
   const kind = resolveNativeSettingsRowKind({ switchValue, onPress });
-  const foregroundColor = disabled
-    ? colors.tertiaryLabel
-    : role === 'destructive'
-      ? colors.destructive
-      : colors.label;
-  const resolvedIconColor = disabled
-    ? colors.tertiaryLabel
-    : role === 'destructive'
-      ? colors.destructive
-      : (iconColor ?? colors.accentText);
+  const { foregroundColor, iconColor: resolvedIconColor } = resolveNativeSettingsRowColors(
+    { disabled, role, iconColor },
+    colors,
+  );
   const hasLeading = Boolean(avatar || icon || leading);
   const resolvedLeading = hasLeading ? (
     <NativeSettingsLeading
@@ -212,48 +207,130 @@ export function NativeSettingsRow({
   ) : undefined;
 
   if (kind === 'toggle') {
-    const enabled = isNativeSettingsToggleEnabled({ disabled, onSwitchValueChange });
     return (
-      <HStack alignment="center" spacing={spacing.md} testID={testID}>
-        {/* Leading is already SwiftUI (an avatar hosts its own RN view): no RNHostView here. */}
-        {resolvedLeading ? <HStack spacing={0} modifiers={[accessibilityHidden()]}>{resolvedLeading}</HStack> : null}
-        <Toggle
-          isOn={switchValue}
-          onIsOnChange={(value) => onSwitchValueChange?.(value)}
-          modifiers={[tint(colors.accent), swiftDisabled(!enabled)]}
-          testID={testID ? `${testID}-switch` : undefined}>
-          {titleText}
-          {resolvedSupportingText}
-        </Toggle>
-      </HStack>
+      <NativeSettingsToggleRow
+        leading={resolvedLeading}
+        titleText={titleText}
+        supportingText={resolvedSupportingText}
+        disabled={disabled}
+        switchValue={switchValue}
+        onSwitchValueChange={onSwitchValueChange}
+        testID={testID}
+      />
     );
   }
 
-  const resolvedTrailing = <NativeSettingsTrailing trailing={trailing} showsChevron={showsChevron} />;
-
   if (kind === 'static') {
     return (
-      <HStack
-        alignment="center"
-        spacing={spacing.md}
+      <NativeSettingsStaticRow
+        leading={resolvedLeading}
+        titleText={titleText}
+        supportingText={resolvedSupportingText}
+        trailing={trailing}
+        showsChevron={showsChevron}
         testID={testID}
-        modifiers={[accessibilityElement('combine')]}>
-        {resolvedLeading}
-        <VStack alignment="leading" spacing={spacing.xxs}>
-          {titleText}
-          {resolvedSupportingText}
-        </VStack>
-        <Spacer />
-        {trailing || showsChevron ? resolvedTrailing : null}
-      </HStack>
+      />
     );
   }
 
   return (
-    <ListItem
-      leading={resolvedLeading ?? undefined}
-      trailing={resolvedTrailing}
+    <NativeSettingsButtonRow
+      leading={resolvedLeading}
+      titleText={titleText}
       supportingText={resolvedSupportingText}
+      trailing={trailing}
+      showsChevron={showsChevron}
+      onPress={onPress}
+      disabled={disabled}
+      hint={hint}
+      testID={testID}
+    />
+  );
+}
+
+type NativeSettingsRowParts = {
+  /** Already resolved leading (icon, avatar or custom view), `null` without one. */
+  leading: ReactNode;
+  titleText: ReactNode;
+  supportingText: ReactNode;
+  testID?: string;
+};
+
+function NativeSettingsToggleRow({
+  leading,
+  titleText,
+  supportingText,
+  disabled,
+  switchValue,
+  onSwitchValueChange,
+  testID,
+}: NativeSettingsRowParts &
+  Pick<NativeSettingsRowProps, 'switchValue' | 'onSwitchValueChange'> & { disabled: boolean }) {
+  const { colors } = useAppTheme();
+  const enabled = isNativeSettingsToggleEnabled({ disabled, onSwitchValueChange });
+  return (
+    <HStack alignment="center" spacing={spacing.md} testID={testID}>
+      {/* Leading is already SwiftUI (an avatar hosts its own RN view): no RNHostView here. */}
+      {leading ? <HStack spacing={0} modifiers={[accessibilityHidden()]}>{leading}</HStack> : null}
+      <Toggle
+        isOn={switchValue}
+        onIsOnChange={(value) => onSwitchValueChange?.(value)}
+        modifiers={[tint(colors.accent), swiftDisabled(!enabled)]}
+        testID={testID ? `${testID}-switch` : undefined}>
+        {titleText}
+        {supportingText}
+      </Toggle>
+    </HStack>
+  );
+}
+
+function NativeSettingsStaticRow({
+  leading,
+  titleText,
+  supportingText,
+  trailing,
+  showsChevron,
+  testID,
+}: NativeSettingsRowParts & Pick<NativeSettingsRowProps, 'trailing' | 'showsChevron'>) {
+  const resolvedTrailing = <NativeSettingsTrailing trailing={trailing} showsChevron={showsChevron} />;
+  return (
+    <HStack
+      alignment="center"
+      spacing={spacing.md}
+      testID={testID}
+      modifiers={[accessibilityElement('combine')]}>
+      {leading}
+      <VStack alignment="leading" spacing={spacing.xxs}>
+        {titleText}
+        {supportingText}
+      </VStack>
+      <Spacer />
+      {trailing || showsChevron ? resolvedTrailing : null}
+    </HStack>
+  );
+}
+
+function NativeSettingsButtonRow({
+  leading,
+  titleText,
+  supportingText,
+  trailing,
+  showsChevron,
+  onPress,
+  disabled,
+  hint,
+  testID,
+}: NativeSettingsRowParts &
+  Pick<NativeSettingsRowProps, 'trailing' | 'showsChevron' | 'onPress'> & {
+    disabled: boolean;
+    hint?: string;
+  }) {
+  const resolvedTrailing = <NativeSettingsTrailing trailing={trailing} showsChevron={showsChevron} />;
+  return (
+    <ListItem
+      leading={leading ?? undefined}
+      trailing={resolvedTrailing}
+      supportingText={supportingText}
       onPress={onPress}
       modifiers={[
         ...(disabled ? [swiftDisabled(true)] : []),

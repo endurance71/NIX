@@ -613,6 +613,28 @@ function useRootStackVisibility({
 }
 
 /**
+ * Replaces the route now, or once the navigation container is ready. A freshly (re)mounted root
+ * can ask before the container is ready; `router.replace` would then throw "Attempted to navigate
+ * before mounting the Root Layout", which unmounts the whole root (no boundary above it) and feeds
+ * a remount loop. Returns the cleanup for the pending wait, if any.
+ */
+function replaceWhenNavigationReady(
+  navigationRef: ReturnType<typeof useNavigationContainerRef>,
+  destination: NonNullable<ReturnType<typeof resolveBootstrapRedirect>>,
+): (() => void) | undefined {
+  if (navigationRef.isReady()) {
+    router.replace(destination);
+    return undefined;
+  }
+  const unsubscribe = navigationRef.addListener('state', () => {
+    if (!navigationRef.isReady()) return;
+    unsubscribe();
+    router.replace(destination);
+  });
+  return unsubscribe;
+}
+
+/**
  * The one place an invite link opens its screen: from the saved token, once the app can show it.
  * A token opens once per link — later segment changes (before the screen settles and clears it)
  * must not stack a second invite screen; opening the link again does open it again.
@@ -743,20 +765,8 @@ function RootNavigator() {
       needsOnboarding,
       segments,
     });
-    if (!destination) return;
-    if (navigationRef.isReady()) {
-      router.replace(destination);
-      return;
-    }
-    // A freshly (re)mounted root can run this before the container is ready; `router.replace`
-    // would then throw "Attempted to navigate before mounting the Root Layout", which unmounts
-    // the whole root (no boundary above it) and feeds a remount loop. Navigate once it is ready.
-    const unsubscribe = navigationRef.addListener('state', () => {
-      if (!navigationRef.isReady()) return;
-      unsubscribe();
-      router.replace(destination);
-    });
-    return unsubscribe;
+    if (!destination) return undefined;
+    return replaceWhenNavigationReady(navigationRef, destination);
   }, [appReady, blockingStatus, bootstrap.status, navigationRef, needsOnboarding, segments, session]);
 
   const signedOut = authStatus === 'anonymous' && !userId;

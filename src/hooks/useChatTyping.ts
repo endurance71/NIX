@@ -1,17 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
-import {
-  CHAT_MESSAGE_SAVED_EVENT,
-  CHAT_TYPING_EVENT,
-  PEER_TYPING_TIMEOUT_MS,
-  buildTypingPayload,
-  chatTypingTopic,
-  createTypingSender,
-  parsePeerTypingPayload,
-  type TypingSender,
-} from '../lib/chatTyping';
+import { PEER_TYPING_TIMEOUT_MS, chatTypingTopic, type TypingSender } from '../lib/chatTyping';
+import { openChatTypingSession } from '../lib/chatTypingChannel';
 
 /**
  * Typing indicator for the open 1:1 chat only: joins the pair's private broadcast topic while the
@@ -69,82 +60,22 @@ export function useChatTyping({
       const topic = enabled ? chatTypingTopic(currentUserId, peerId) : null;
       if (!topic) return undefined;
 
-      let disposed = false;
-      let joined = false;
-      let channel: RealtimeChannel | null = null;
-
-      const leave = () => {
-        const current = channel;
-        channel = null;
-        joined = false;
-        if (current) void supabase.removeChannel(current).catch(() => undefined);
-      };
-
-      senderRef.current = createTypingSender({
-        send: (typing) => {
-          // Never fall back to the REST broadcast endpoint: only a joined channel sends.
-          if (!joined || !channel) return;
-          void channel
-            .send({
-              type: 'broadcast',
-              event: CHAT_TYPING_EVENT,
-              payload: buildTypingPayload(currentUserId, typing),
-            })
-            .catch(() => undefined);
+      const session = openChatTypingSession({
+        client: supabase,
+        topic,
+        currentUserId,
+        peerId,
+        onPeerTyping: setPeerTyping,
+        onMessageSaveChanged: () => {
+          onSaveChangedRef.current?.();
         },
       });
-
-      const join = async () => {
-        try {
-          // `supabase.channel(topic)` would hand back a channel from an earlier visit that is
-          // still leaving; remove leftovers first.
-          await Promise.all(
-            supabase
-              .getChannels()
-              .filter((existing) => existing.topic === `realtime:${topic}`)
-              .map((stale) => supabase.removeChannel(stale).catch(() => undefined)),
-          );
-          // Private channels are authorized by the JWT sent with the join.
-          await supabase.realtime.setAuth().catch(() => undefined);
-          if (disposed) return;
-          const next = supabase
-            .channel(topic, { config: { private: true, broadcast: { self: false, ack: false } } })
-            .on('broadcast', { event: CHAT_TYPING_EVENT }, ({ payload }) => {
-              const typing = parsePeerTypingPayload(payload, peerId);
-              if (typing !== null) setPeerTyping(typing);
-            })
-            .on('broadcast', { event: CHAT_MESSAGE_SAVED_EVENT }, () => {
-              onSaveChangedRef.current?.();
-            });
-          channel = next;
-          next.subscribe((status) => {
-            if (channel !== next) return;
-            if (status === 'SUBSCRIBED') {
-              joined = true;
-              return;
-            }
-            joined = false;
-            // Rejected (no policy in production yet, not friends) or lost: stay silent until the
-            // next focus instead of retrying in a loop.
-            if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-              senderRef.current?.dispose();
-              leave();
-              setPeerTyping(false);
-            }
-          });
-        } catch {
-          leave();
-        }
-      };
-      void join();
+      senderRef.current = session.sender;
 
       return () => {
-        disposed = true;
-        // Tell the peer we stopped before leaving (no-op when they were never told otherwise).
-        senderRef.current?.stop();
-        senderRef.current?.dispose();
+        // Tells the peer we stopped before leaving the topic.
+        session.close();
         senderRef.current = null;
-        leave();
         setPeerTyping(false);
       };
     }, [currentUserId, enabled, peerId, setPeerTyping]),

@@ -1,10 +1,8 @@
 import {
   AccessibilityInfo,
-  ActivityIndicator,
   AppState,
   Share,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -17,7 +15,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import QRCode from 'react-native-qrcode-svg';
 import { useAppTheme } from '../hooks/useAppTheme';
 import { useProfileQrPayload } from '../hooks/useProfileQrPayload';
-import { MyProfileQrCard } from '../components/friend/my-profile-qr-card';
+import { MyCodeHeader } from '../components/friend/my-code-header';
 import { useAuth } from '../hooks/useAuth';
 import { getCurrentUserProfile } from '../services/profileService';
 import { queryKeys } from '../lib/queryKeys';
@@ -30,7 +28,6 @@ import { recordProductEvent } from '../services/productAnalyticsService';
 import { iosRoadmapFeatures } from '../config/iosRoadmapFeatures';
 import { useSignedAvatarUrls } from '../hooks/useSignedAvatarUrls';
 import { msUntilNextQrMinuteTick, qrMinutesRemaining } from '../lib/qrCountdown';
-import { typography } from '../theme/typography';
 import {
   boostScreenBrightnessAsync,
   restoreScreenBrightnessAsync,
@@ -222,9 +219,6 @@ export default function FriendMyCodeScreen() {
   const shareQr = useShareQrCapture();
   useQrScreenBrightness(codeVisible);
 
-  const displayName = profileRow?.display_name?.trim() || null;
-  const username = profileRow?.username ?? null;
-
   const handleShareInvite = async () => {
     if (shareBusy || !canUseNetworkSession) return;
     setShareBusy(true);
@@ -247,59 +241,16 @@ export default function FriendMyCodeScreen() {
         <FieldGroup.Section>
           <FieldGroup.SectionHeader>
             <RNHostView matchContents>
-              <View style={styles.header}>
-                <Text style={[styles.description, { color: colors.secondaryLabel }]}>
-                  {t('profile.qrDescription')}
-                </Text>
-                <View style={styles.qrSlot}>
-                  {/* Background token refreshes keep the current code on screen. */}
-                  {canUseNetworkSession && qrPayload.loading && !qrPayload.payload ? (
-                    <View style={styles.loading}>
-                      <ActivityIndicator color={colors.label} />
-                      <Text style={[styles.loadingText, { color: colors.secondaryLabel }]}>
-                        {t('profile.qrGenerating')}
-                      </Text>
-                    </View>
-                  ) : (
-                    <MyProfileQrCard
-                      payload={qrPayload.payload}
-                      colors={colors}
-                      error={
-                        canUseNetworkSession ? qrPayload.error : t('root.offlineActionUnavailable')
-                      }
-                      size={qrSize}
-                      centerOverlayRatio={0.28}
-                      avatarUrl={avatarUrl}
-                      avatarStoragePath={profileRow?.avatar_storage_path ?? null}
-                      avatarEmoji={profileRow?.avatar_emoji}
-                      fallbackInitial={fallbackInitial}
-                    />
-                  )}
-                </View>
-                {username ? (
-                  <View style={styles.identity}>
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.identityName, { color: colors.label }]}>
-                      {displayName ?? `@${username}`}
-                    </Text>
-                    {displayName ? (
-                      <Text
-                        numberOfLines={1}
-                        style={[styles.identityUsername, { color: colors.secondaryLabel }]}>
-                        @{username}
-                      </Text>
-                    ) : null}
-                  </View>
-                ) : null}
-                {codeVisible && minutesLeft !== null ? (
-                  <Text style={[styles.validity, { color: colors.secondaryLabel }]}>
-                    {minutesLeft > 0
-                      ? t('profile.qrValidFor', { count: minutesLeft })
-                      : t('profile.qrRefreshing')}
-                  </Text>
-                ) : null}
-              </View>
+              <MyCodeHeader
+                canUseNetworkSession={canUseNetworkSession}
+                qrPayload={qrPayload}
+                qrSize={qrSize}
+                profileRow={profileRow}
+                avatarUrl={avatarUrl}
+                fallbackInitial={fallbackInitial}
+                codeVisible={codeVisible}
+                minutesLeft={minutesLeft}
+              />
             </RNHostView>
           </FieldGroup.SectionHeader>
           {canUseNetworkSession && qrPayload.error && !qrPayload.loading ? (
@@ -337,49 +288,6 @@ export default function FriendMyCodeScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    width: '100%',
-    alignItems: 'center',
-    paddingTop: 8,
-    paddingBottom: 14,
-  },
-  description: {
-    ...typography.subheadline,
-    maxWidth: 340,
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-  qrSlot: {
-    minHeight: 276,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loading: {
-    minHeight: 260,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loadingText: {
-    ...typography.footnote,
-    marginTop: 12,
-  },
-  identity: {
-    marginTop: 14,
-    alignItems: 'center',
-    gap: 2,
-    maxWidth: 320,
-  },
-  identityName: {
-    ...typography.headline,
-  },
-  identityUsername: {
-    ...typography.callout,
-  },
-  validity: {
-    ...typography.footnote,
-    marginTop: 8,
-    fontVariant: ['tabular-nums'],
-  },
   hiddenShareQr: {
     position: 'absolute',
     left: -10_000,

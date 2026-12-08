@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { useAuth } from '../../hooks/useAuth';
+import { useMemoryGallery } from '../../hooks/useMemoryGallery';
 import { usePhotoDraft, type PhotoDraftData } from '../../context/photoDraft';
 import { useVideoDraft, type VideoSegmentDraft } from '../../context/videoDraft';
 import { configureForPlayback } from '../../lib/audioSession';
@@ -34,13 +35,11 @@ import { saveLocalMediaToGallery } from '../../lib/saveMediaToGalleryAction';
 import { paramFirst } from '../../lib/previewRoute';
 import { formatMemoryDate, type MemoryEntry } from '../../lib/memories';
 import { videoContentFit } from '../../lib/mediaPresentation';
-import { moveMemoriesZoomFocus } from '../../lib/memoriesZoom';
 import { resolveAppIconName } from '../../theme/app-icons';
 import { typography } from '../../theme/typography';
 import {
   deleteMemory,
   exportMemoryToFile,
-  listMemories,
   loadMemoryPhotoDataUri,
   loadMemoryThumbnail,
   releaseMemoryFile,
@@ -257,6 +256,44 @@ async function saveMemoryToPhotos(entry: MemoryEntry, viewportWidth: number, vie
   }
 }
 
+/** Spinner, load failure and the "sent to" caption over the gallery. */
+function MemoryViewerStatus({
+  loading,
+  failed,
+  recipientNames,
+}: {
+  loading: boolean;
+  failed: boolean;
+  recipientNames: string[];
+}) {
+  const { t } = useTranslation();
+  const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <>
+      {loading ? (
+        <View style={styles.center} pointerEvents="none">
+          <ActivityIndicator color={colors.cameraControlTint} accessibilityLabel={t('common.loading')} />
+        </View>
+      ) : null}
+      {failed ? (
+        <View style={styles.center}>
+          <Text style={[styles.message, { color: colors.cinemaSecondaryLabel }]}>{t('memories.loadFailed')}</Text>
+        </View>
+      ) : null}
+      {recipientNames.length > 0 ? (
+        <View style={[styles.caption, { top: insets.top + 52 }]} pointerEvents="none">
+          <Text
+            numberOfLines={2}
+            style={[styles.captionText, { color: colors.cinemaSecondaryLabel, textShadowColor: colors.cinemaScrim }]}>
+            {t('memories.sentTo', { names: recipientNames.join(', ') })}
+          </Text>
+        </View>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * Full-screen memories gallery: swipe between memories like the Photos app (same order as the
  * grid, newest first), pinch to zoom photos. Plain expo-image / expo-video, no NiX viewer (no view
@@ -267,52 +304,19 @@ export function MemoryViewerScreen() {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
   const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const ownerId = user?.id ?? null;
   const params = useLocalSearchParams<{ id?: string }>();
   const memoryId = paramFirst(params.id);
   const { setDraft } = usePhotoDraft();
   const { setSegments } = useVideoDraft();
-  const [entries, setEntries] = useState<MemoryEntry[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [index, setIndex] = useState(0);
+  const { entries, setEntries, failed, index, setIndex, entry } = useMemoryGallery(ownerId, memoryId);
   const [busy, setBusy] = useState(false);
   const listRef = useRef<FlatList<MemoryEntry>>(null);
-
-  useEffect(() => {
-    if (!ownerId || !memoryId) return;
-    let active = true;
-    listMemories(ownerId).then(
-      (all) => {
-        if (!active) return;
-        const start = all.findIndex((item) => item.id === memoryId);
-        if (start < 0) {
-          setFailed(true);
-          return;
-        }
-        setIndex(start);
-        setEntries(all);
-      },
-      () => {
-        if (active) setFailed(true);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [memoryId, ownerId]);
-
-  const entry = entries?.[index] ?? null;
-  // Closing zooms into the grid cell of the memory now on screen, not the one first opened.
-  const entryId = entry?.id ?? null;
-  useEffect(() => {
-    if (entryId) moveMemoriesZoomFocus(entryId);
-  }, [entryId]);
   const loadingList = !failed && entries === null && Boolean(memoryId);
   const title = entry ? formatMemoryDate(entry.createdAt, getCurrentLocale(), true) : t('memories.title');
   const labelFor = (item: MemoryEntry) => t(item.mediaType === 'video' ? 'memories.video' : 'memories.photo');
-  const names = entry?.recipientNames ?? [];
+  const actionsDisabled = !entry || busy;
 
   const close = () => {
     if (router.canGoBack()) router.back();
@@ -407,14 +411,14 @@ export function MemoryViewerScreen() {
         <Stack.Toolbar.Button
           icon={resolveAppIconName('resend')}
           accessibilityLabel={t('memories.resend')}
-          disabled={!entry || busy}
+          disabled={actionsDisabled}
           onPress={resend}
         />
         <Stack.Toolbar.Spacer />
         <Stack.Toolbar.Button
           icon={resolveAppIconName('saveToPhotos')}
           accessibilityLabel={t('memories.saveToPhotos')}
-          disabled={!entry || busy}
+          disabled={actionsDisabled}
           onPress={saveToPhotos}
         />
         <Stack.Toolbar.Spacer />
@@ -422,7 +426,7 @@ export function MemoryViewerScreen() {
           icon={resolveAppIconName('trash')}
           accessibilityLabel={t('memories.delete')}
           tintColor={colors.destructive}
-          disabled={!entry || busy}
+          disabled={actionsDisabled}
           onPress={confirmDelete}
         />
       </Stack.Toolbar>
@@ -456,25 +460,11 @@ export function MemoryViewerScreen() {
         />
       ) : null}
 
-      {loadingList || busy ? (
-        <View style={styles.center} pointerEvents="none">
-          <ActivityIndicator color={colors.cameraControlTint} accessibilityLabel={t('common.loading')} />
-        </View>
-      ) : null}
-      {failed || !memoryId ? (
-        <View style={styles.center}>
-          <Text style={[styles.message, { color: colors.cinemaSecondaryLabel }]}>{t('memories.loadFailed')}</Text>
-        </View>
-      ) : null}
-      {names.length > 0 ? (
-        <View style={[styles.caption, { top: insets.top + 52 }]} pointerEvents="none">
-          <Text
-            numberOfLines={2}
-            style={[styles.captionText, { color: colors.cinemaSecondaryLabel, textShadowColor: colors.cinemaScrim }]}>
-            {t('memories.sentTo', { names: names.join(', ') })}
-          </Text>
-        </View>
-      ) : null}
+      <MemoryViewerStatus
+        loading={loadingList || busy}
+        failed={failed || !memoryId}
+        recipientNames={entry?.recipientNames ?? []}
+      />
     </View>
   );
 }

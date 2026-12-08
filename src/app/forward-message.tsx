@@ -48,6 +48,27 @@ function newClientMessageId(): string {
   return `client-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+type ForwardResult = { ok: true } | { ok: false; error: unknown };
+
+/** Queues one outbox message per recipient. Never rejects: a failure comes back as `ok: false`. */
+async function forwardToRecipients(
+  ownerId: string,
+  recipientIds: readonly string[],
+  body: string,
+): Promise<ForwardResult> {
+  try {
+    // The outbox serializes writes per owner; each recipient gets its own message id.
+    await Promise.all(
+      recipientIds.map((recipientId) =>
+        enqueueTextOutbox(ownerId, recipientId, body, newClientMessageId()),
+      ),
+    );
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
 function FriendRow({
   item,
   avatarUrl,
@@ -203,14 +224,17 @@ export default function ForwardMessageSheet() {
     });
   };
 
-  const send = async () => {
+  const send = () => {
     if (!body || selected.size === 0 || sending || !currentUserId) return;
     setSending(true);
     const recipients = [...selected];
-    try {
-      for (const recipientId of recipients) {
-        await enqueueTextOutbox(currentUserId, recipientId, body, newClientMessageId());
+    void forwardToRecipients(currentUserId, recipients, body).then((result) => {
+      if (!result.ok) {
+        notifyDomainError(result.error, t('forward.failure'));
+        setSending(false);
+        return;
       }
+      // Stays disabled while the sheet closes, so a second tap can't forward the message twice.
       notifySuccess(t('forward.sent', { count: recipients.length }));
       router.back();
       void flushTextOutbox(currentUserId)
@@ -220,10 +244,7 @@ export default function ForwardMessageSheet() {
           void queryClient.invalidateQueries({ queryKey: queryKeys.inboxNixesBundle });
           void queryClient.invalidateQueries({ queryKey: queryKeys.inboxActivityBundle });
         });
-    } catch (error) {
-      notifyDomainError(error, t('forward.failure'));
-      setSending(false);
-    }
+    });
   };
 
   if (!body) {
@@ -281,7 +302,7 @@ export default function ForwardMessageSheet() {
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             contentInsetAdjustmentBehavior="automatic"
-            contentContainerStyle={{ paddingBottom: Math.max(bottomContentInset, 12) }}
+            ListFooterComponent={<View style={{ height: Math.max(bottomContentInset, 12) }} />}
             ListEmptyComponent={emptyState}
           />
         </View>

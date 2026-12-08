@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { Camera } from 'expo-camera';
 import { SymbolView } from 'expo-symbols';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import Animated, {
   Easing,
@@ -13,6 +11,7 @@ import Animated, {
   SlideOutLeft,
   ZoomIn,
   cancelAnimation,
+  interpolateColor,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -34,25 +33,24 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { usePushNotifications } from '../../context/pushNotifications';
 import { useAppTheme } from '../../hooks/useAppTheme';
-import { useAuth } from '../../hooks/useAuth';
-import { useMemoriesAlbum } from '../../hooks/useMemoriesAlbum';
-import { notify, selection, tap } from '../../lib/haptics';
+import { selection, tap } from '../../lib/haptics';
 import { canUseLiquidGlass } from '../../lib/liquidGlass';
-import { queryKeys } from '../../lib/queryKeys';
-import { getCurrentUserProfile, updateCurrentUserProfile } from '../../services/profileService';
+import {
+  WELCOME_SETUP_STEPS as STEPS,
+  buildWelcomeSetupSummary,
+  resolveWelcomeSetupPrimary,
+  type WelcomeSetupStep,
+  type WelcomeSetupSummary,
+} from '../../lib/welcomeSetup';
 import { useStageInk } from '../brand/stageInk';
 import { useAnimatedColor } from '../brand/useAnimatedColor';
 import { APP_ICON_SIZE, resolveAppIconName, type AppIconName } from '../../theme/app-icons';
 import { ACCENT_PRESETS, resolveAccentColor, type AccentPresetId } from '../../theme/accent-presets';
 import { useMotionEnabled } from '../../theme/motion';
 import { APP_FONT_FAMILY, typography } from '../../theme/typography';
+import { useCameraAccess, useExclusiveTask, useSuccessWhenGranted, useWelcomeSetupChoices } from './welcomeSetupHooks';
 
-
-type WelcomeSetupStep = 'notifications' | 'camera' | 'accent' | 'privacy' | 'memories';
-const STEPS: readonly WelcomeSetupStep[] = ['notifications', 'camera', 'accent', 'privacy', 'memories'];
-
-/** What the user chose, shown back as a checklist while the app gets ready. */
-export type WelcomeSetupSummary = { key: WelcomeSetupStep; label: string; done: boolean }[];
+export type { WelcomeSetupSummary } from '../../lib/welcomeSetup';
 
 /**
  * After the tour: a few native set-up steps (notifications, camera and microphone, account
@@ -74,144 +72,52 @@ export function WelcomeSetup({
 }) {
   const ink = useStageInk();
   const { t } = useTranslation();
-  const { colors, colorScheme, accentPresetId, setAccentPresetId } = useAppTheme();
+  const { colors, accentPresetId } = useAppTheme();
   const motionEnabled = useMotionEnabled();
-  const queryClient = useQueryClient();
-  const { user } = useAuth();
-  const userId = user?.id ?? null;
   const push = usePushNotifications();
-  const album = useMemoriesAlbum();
-  const profile = useQuery({
-    queryKey: queryKeys.currentUserProfile(userId),
-    queryFn: getCurrentUserProfile,
-    enabled: Boolean(userId),
-  });
-
+  const choices = useWelcomeSetupChoices();
   const [index, setIndex] = useState(0);
-  // canAsk: iOS can still show the camera or microphone prompt (it never shows it twice).
-  const [cameraAccess, setCameraAccess] = useState<{ granted: boolean; canAsk: boolean } | null>(null);
+  const camera = useCameraAccess();
   // Read only in handlers: once asked, the next tap moves on whatever the answer was.
   const notificationsAskedRef = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const [privateChoice, setPrivateChoice] = useState<boolean | null>(null);
+  const { busy, run } = useExclusiveTask();
   const step = STEPS[index];
-  const isPrivate = privateChoice ?? profile.data?.is_private ?? false;
-  const memoriesOn = album.preference === 'on';
-
-  useEffect(() => {
-    let alive = true;
-    void Promise.all([Camera.getCameraPermissionsAsync(), Camera.getMicrophonePermissionsAsync()]).then(
-      ([camera, mic]) => {
-        if (!alive) return;
-        setCameraAccess({
-          granted: camera.granted && mic.granted,
-          canAsk: (!camera.granted && camera.canAskAgain) || (!mic.granted && mic.canAskAgain),
-        });
-      },
-      () => undefined,
-    );
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const cameraOn = cameraAccess?.granted === true;
-  const notificationsOn = push.state === 'enabled';
-
-  const summary = (): WelcomeSetupSummary => [
-    { key: 'notifications', label: t('welcome.setup.summary.notifications'), done: push.state === 'enabled' },
-    { key: 'camera', label: t('welcome.setup.summary.camera'), done: cameraOn },
-    {
-      key: 'accent',
-      label: t('welcome.setup.summary.accent', {
-        color: t(ACCENT_PRESETS.find((preset) => preset.id === accentPresetId)?.labelKey ?? 'profile.accentPresets.blue'),
-      }),
-      done: true,
-    },
-    {
-      key: 'privacy',
-      label: isPrivate ? t('welcome.setup.summary.private') : t('welcome.setup.summary.public'),
-      done: true,
-    },
-    { key: 'memories', label: t('welcome.setup.summary.memories'), done: memoriesOn },
-  ];
+  // Already on (granted): the step says so and waits for Continue; it never moves on by itself.
+  const primary = resolveWelcomeSetupPrimary(step, push.state, camera.access);
+  useSuccessWhenGranted(step, primary.granted);
 
   const next = () => {
     if (index < STEPS.length - 1) {
       tap('light');
       setIndex(index + 1);
-    } else {
-      tap('medium');
-      onDone(summary());
+      return;
     }
-  };
-
-  const run = async (task: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await task();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const askNotifications = () =>
-    run(async () => {
-      notificationsAskedRef.current = true;
-      await push.enable();
-    });
-
-  // A granted permission is a success, felt the moment its badge pops in.
-  const grantedNow = (step === 'notifications' && notificationsOn) || (step === 'camera' && cameraOn);
-  // Keyed by step: arriving on a step that was granted earlier is not a new success.
-  const grantedRef = useRef({ step, granted: grantedNow });
-  useEffect(() => {
-    const before = grantedRef.current;
-    if (before.step === step && grantedNow && !before.granted) notify('success');
-    grantedRef.current = { step, granted: grantedNow };
-  }, [grantedNow, step]);
-
-  const askCamera = () =>
-    run(async () => {
-      const camera = await Camera.requestCameraPermissionsAsync();
-      const mic = await Camera.requestMicrophonePermissionsAsync();
-      setCameraAccess({ granted: camera.granted && mic.granted, canAsk: false });
-    });
-
-  const choosePrivacy = (value: boolean) => {
-    if (value === isPrivate) return;
-    selection();
-    setPrivateChoice(value);
-    void updateCurrentUserProfile({ is_private: value }).then(
-      () => queryClient.invalidateQueries({ queryKey: queryKeys.currentUserProfile(userId) }),
-      () => setPrivateChoice(!value),
+    tap('medium');
+    onDone(
+      buildWelcomeSetupSummary(t, {
+        notificationsOn: push.state === 'enabled',
+        cameraOn: camera.access?.granted === true,
+        accentPresetId,
+        isPrivate: choices.isPrivate,
+        memoriesOn: choices.memoriesPreference === 'on',
+      }),
     );
   };
 
-  const chooseMemories = (value: boolean) => {
-    if (album.preference === (value ? 'on' : 'off')) return;
-    selection();
-    void album.setSavingEnabled(value).catch(() => undefined);
+  const primaryActions = {
+    next,
+    askNotifications: () => {
+      if (notificationsAskedRef.current) {
+        next();
+        return;
+      }
+      void run(async () => {
+        notificationsAskedRef.current = true;
+        await push.enable();
+      });
+    },
+    askCamera: () => void run(camera.request),
   };
-
-  const primaryLabel = step === 'memories' ? t('welcome.setup.finish') : t('welcome.next');
-  let primaryAction: () => void = next;
-  // Already on: the step says so and waits for Continue; it never moves on by itself.
-  let alreadyOn = false;
-  if (step === 'notifications') {
-    alreadyOn = notificationsOn;
-    const canAsk = push.state !== 'denied' && push.state !== 'unavailable';
-    if (!notificationsOn && canAsk) {
-      primaryAction = () => {
-        if (notificationsAskedRef.current) next();
-        else void askNotifications();
-      };
-    }
-  } else if (step === 'camera') {
-    alreadyOn = cameraOn;
-    if (!cameraOn && (cameraAccess?.canAsk ?? true)) primaryAction = () => void askCamera();
-  }
 
   return (
     <View style={[StyleSheet.absoluteFill, { paddingTop: topInset + 14, paddingBottom: bottomInset + 16 }]}>
@@ -227,84 +133,116 @@ export function WelcomeSetup({
           {t(`welcome.setup.${step}.title`)}
         </Text>
         <Text style={[styles.text, { color: ink.cinemaSecondaryLabel }]}>{t(`welcome.setup.${step}.body`)}</Text>
-        {alreadyOn ? <EnabledBadge label={t('welcome.setup.enabled')} accent={colors.accent} motionEnabled={motionEnabled} /> : null}
-
-        {step === 'accent' ? (
-          <AccentPicker
-            selected={accentPresetId}
-            onSelect={(id) => {
-              if (id === accentPresetId) return;
-              selection();
-              setAccentPresetId(id);
-            }}
-          />
-        ) : null}
-        {step === 'privacy' ? (
-          <View style={styles.options}>
-            <OptionCard
-              icon="friends"
-              title={t('welcome.setup.privacy.public')}
-              body={t('welcome.setup.privacy.publicBody')}
-              selected={!isPrivate}
-              accent={colors.accent}
-              onPress={() => choosePrivacy(false)}
-            />
-            <OptionCard
-              icon="lock"
-              title={t('welcome.setup.privacy.private')}
-              body={t('welcome.setup.privacy.privateBody')}
-              selected={isPrivate}
-              accent={colors.accent}
-              onPress={() => choosePrivacy(true)}
-            />
-          </View>
-        ) : null}
-        {step === 'memories' ? (
-          <View style={styles.options}>
-            <OptionCard
-              icon="memories"
-              title={t('welcome.setup.memories.on')}
-              body={t('welcome.setup.memories.onBody')}
-              selected={memoriesOn}
-              accent={colors.accent}
-              onPress={() => chooseMemories(true)}
-            />
-            <OptionCard
-              icon="close"
-              title={t('welcome.setup.memories.off')}
-              body={t('welcome.setup.memories.offBody')}
-              selected={album.preference === 'off'}
-              accent={colors.accent}
-              onPress={() => chooseMemories(false)}
-            />
-          </View>
-        ) : null}
+        {primary.granted ? <EnabledBadge label={t('welcome.setup.enabled')} accent={colors.accent} motionEnabled={motionEnabled} /> : null}
+        <StepChoices step={step} choices={choices} />
       </Animated.View>
 
-      <View style={styles.actions}>
-        <Host matchContents={{ vertical: true }} colorScheme={colorScheme} style={styles.buttonHost}>
-          <VStack spacing={6}>
-            <Button
-              onPress={primaryAction}
-              modifiers={[
-                buttonStyle(canUseLiquidGlass() ? 'glassProminent' : 'borderedProminent'),
-                controlSize('large'),
-                tint(colors.accent),
-                animation(Animation.easeInOut({ duration: 0.42 }), ACCENT_PRESETS.findIndex((preset) => preset.id === accentPresetId)),
-                swiftDisabled(busy),
-              ]}>
-              <SwiftText
-                modifiers={[
-                  font({ design: 'rounded', textStyle: 'headline', weight: 'semibold' }),
-                  foregroundStyle(colors.onAccent),
-                  frame({ maxWidth: Infinity, minHeight: 30 }),
-                ]}>
-                {primaryLabel}
-              </SwiftText>
-            </Button>
-          </VStack>
-        </Host>
+      <SetupPrimaryButton
+        label={step === 'memories' ? t('welcome.setup.finish') : t('welcome.next')}
+        onPress={primaryActions[primary.action]}
+        busy={busy}
+      />
+    </View>
+  );
+}
+
+/** The step's own choices: accent swatches, the privacy options or the Memories options. */
+function StepChoices({
+  step,
+  choices,
+}: {
+  step: WelcomeSetupStep;
+  choices: ReturnType<typeof useWelcomeSetupChoices>;
+}) {
+  const { t } = useTranslation();
+  const { colors, accentPresetId, setAccentPresetId } = useAppTheme();
+  const { isPrivate, memoriesPreference, choosePrivacy, chooseMemories } = choices;
+  if (step === 'accent') {
+    return (
+      <AccentPicker
+        selected={accentPresetId}
+        onSelect={(id) => {
+          if (id === accentPresetId) return;
+          selection();
+          setAccentPresetId(id);
+        }}
+      />
+    );
+  }
+  if (step === 'privacy') {
+    return (
+      <View style={styles.options}>
+        <OptionCard
+          icon="friends"
+          title={t('welcome.setup.privacy.public')}
+          body={t('welcome.setup.privacy.publicBody')}
+          selected={!isPrivate}
+          accent={colors.accent}
+          onPress={() => choosePrivacy(false)}
+        />
+        <OptionCard
+          icon="lock"
+          title={t('welcome.setup.privacy.private')}
+          body={t('welcome.setup.privacy.privateBody')}
+          selected={isPrivate}
+          accent={colors.accent}
+          onPress={() => choosePrivacy(true)}
+        />
       </View>
+    );
+  }
+  if (step === 'memories') {
+    return (
+      <View style={styles.options}>
+        <OptionCard
+          icon="memories"
+          title={t('welcome.setup.memories.on')}
+          body={t('welcome.setup.memories.onBody')}
+          selected={memoriesPreference === 'on'}
+          accent={colors.accent}
+          onPress={() => chooseMemories(true)}
+        />
+        <OptionCard
+          icon="close"
+          title={t('welcome.setup.memories.off')}
+          body={t('welcome.setup.memories.offBody')}
+          selected={memoriesPreference === 'off'}
+          accent={colors.accent}
+          onPress={() => chooseMemories(false)}
+        />
+      </View>
+    );
+  }
+  return null;
+}
+
+/** The step's one native button; disabled while a permission prompt is up. */
+function SetupPrimaryButton({ label, onPress, busy }: { label: string; onPress: () => void; busy: boolean }) {
+  const { colors, colorScheme, accentPresetId } = useAppTheme();
+  return (
+    <View style={styles.actions}>
+      <Host matchContents={{ vertical: true }} colorScheme={colorScheme} style={styles.buttonHost}>
+        <VStack spacing={6}>
+          <Button
+            onPress={onPress}
+            modifiers={[
+              buttonStyle(canUseLiquidGlass() ? 'glassProminent' : 'borderedProminent'),
+              controlSize('large'),
+              tint(colors.accent),
+              animation(Animation.easeInOut({ duration: 0.42 }), ACCENT_PRESETS.findIndex((preset) => preset.id === accentPresetId)),
+              swiftDisabled(busy),
+            ]}>
+            <SwiftText
+              modifiers={[
+                font({ design: 'rounded', textStyle: 'headline', weight: 'semibold' }),
+                foregroundStyle(colors.onAccent),
+                frame({ maxWidth: Infinity, minHeight: 30 }),
+              ]}>
+              {label}
+            </SwiftText>
+          </Button>
+        </VStack>
+      </Host>
     </View>
   );
 }
@@ -391,6 +329,19 @@ function ProgressSegment({ filled, accent }: { filled: boolean; accent: string }
   );
 }
 
+/**
+ * The tile's accent glow below it. Blur 56 is iOS `shadowRadius` 28 (React Native draws a box
+ * shadow with half its blur radius as the layer's shadow radius).
+ */
+const HERO_GLOW = { offsetX: 0, offsetY: 10, blurRadius: 56 } as const;
+const HERO_GLOW_OPACITY = 0.55;
+
+/** `color` (opaque, as `useAnimatedColor` gives it) at the given opacity. */
+function withOpacity(color: string, opacity: number) {
+  'worklet';
+  return interpolateColor(opacity, [0, 1], ['transparent', color], 'RGB', { gamma: 1 });
+}
+
 const HERO_ICON: Record<WelcomeSetupStep, AppIconName> = {
   notifications: 'notification',
   camera: 'camera',
@@ -437,10 +388,10 @@ function HeroSymbol({
 
   // A new accent eases in on the tile and its glow instead of jumping.
   const tileColor = useAnimatedColor(accent);
-  const tileColorStyle = useAnimatedStyle(() => ({
-    backgroundColor: tileColor.get(),
-    shadowColor: tileColor.get(),
-  }));
+  const tileColorStyle = useAnimatedStyle(() => {
+    const color = tileColor.get();
+    return { backgroundColor: color, boxShadow: [{ ...HERO_GLOW, color: withOpacity(color, HERO_GLOW_OPACITY) }] };
+  });
   return (
     <View style={styles.heroWrap}>
       {step === 'notifications' ? <NotificationBanner loop={loop} text={t('welcome.setup.notifications.preview')} /> : null}
@@ -558,9 +509,6 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowOpacity: 0.55,
-    shadowRadius: 28,
-    shadowOffset: { width: 0, height: 10 },
   },
   banner: {
     position: 'absolute',

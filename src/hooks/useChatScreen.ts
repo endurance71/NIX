@@ -12,6 +12,7 @@ import {
 } from '../lib/chatTimeline';
 import type { InboxBundle } from '../lib/inboxQuery';
 import { runWithFinally } from '../lib/runWithFinally';
+import type { TFunction } from 'i18next';
 import {
   cancelOwnTextMessage,
   editOwnTextMessage,
@@ -48,12 +49,11 @@ import {
   upsertMessageReaction,
 } from '../services/messageReactionService';
 import {
-  deleteConversationWithPeer,
   fetchChatNixesWithPeer,
   fetchNixPublicProfiles,
   type ChatNixEvent,
 } from '../services/nixService';
-import { blockUser, reportContent, reportNix, type ReportReason } from '../services/safetyService';
+import { reportContent, reportNix, type ReportReason } from '../services/safetyService';
 import {
   notifyDomainError,
   notifyError,
@@ -64,9 +64,8 @@ import {
 import { selection } from '../lib/haptics';
 import { isNixFirstOpenAvailable, isNixReplayAvailable } from '../lib/nixReplay';
 import type { MessageReaction, MessageReactionEmoji, TextMessage } from '../types/database.types';
-import { useUploadJobs, useUploadQueueActions } from '../context/uploadQueue';
+import { useUploadJobs } from '../context/uploadQueue';
 import { rememberChatMediaAnchors, selectChatUploadJobs } from '../lib/chatUploadPresentation';
-import type { UploadRowAction } from '../lib/inboxPresentation';
 import { markTextConversationRead } from '../services/conversationReadService';
 import {
   getConversationMute,
@@ -94,6 +93,9 @@ import { useChatTyping } from './useChatTyping';
 import { useNixReactions } from './useNixReactions';
 import { copyTextToClipboard, isClipboardAvailable } from '../lib/clipboard';
 import { COMPLETED_UPLOAD_VISIBILITY_MS } from '../lib/uploadProgress';
+import { chatScreenStatus } from '../lib/chatScreenStatus';
+import { useChatPeerActions } from './useChatPeerActions';
+import { useChatUploadActions } from './useChatUploadActions';
 
 function generateClientMessageId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -116,23 +118,10 @@ const CHAT_REPORT_REASON_IDS = ['harassment', 'spam', 'other'] as const satisfie
 
 /** Realtime keeps chat fresh; avoid cold refetch on every focus/re-enter. */
 const CHAT_STALE_TIME_MS = 60_000;
-const RETRY_FEEDBACK_MIN_MS = 900;
 const EMPTY_CHAT_NIXES: ChatNixEvent[] = [];
 const EMPTY_TEXT_MESSAGES: TextMessage[] = [];
 const EMPTY_OUTBOX: Awaited<ReturnType<typeof listTextOutbox>> = [];
 const EMPTY_REACTIONS: MessageReaction[] = [];
-
-async function withMinimumDuration<T>(promise: Promise<T>, minimumMs: number): Promise<T> {
-  const startedAt = Date.now();
-  try {
-    return await promise;
-  } finally {
-    const remainingMs = minimumMs - (Date.now() - startedAt);
-    if (remainingMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, remainingMs));
-    }
-  }
-}
 
 function useChatPeerQueries(peerId: string, canUseNetworkSession: boolean) {
   const queryClient = useQueryClient();
@@ -158,7 +147,10 @@ function useChatPeerQueries(peerId: string, canUseNetworkSession: boolean) {
   // PERF-17: same per-path cache as the inbox row, so opening a chat reuses the inbox's URL.
   const peerAvatarUrls = useSignedAvatarUrls([peerAvatarPath], { enabled: canUseNetworkSession });
 
-  return { peerProfileQuery, peerAvatarPath, peerAvatarUrls };
+  const peerAvatarUrl = peerAvatarPath ? (peerAvatarUrls[peerAvatarPath] ?? null) : null;
+  const peerUsername = peerProfileQuery.data?.username ?? null;
+
+  return { peerProfileQuery, peerAvatarPath, peerAvatarUrl, peerUsername };
 }
 
 const CHAT_MESSAGE_PAGE_SIZE = 50;
@@ -361,6 +353,43 @@ function generateVoiceClientId(): string {
   return generateClientMessageId();
 }
 
+/**
+ * Cancels a message that is still being sent. Outside the hook: React Compiler does not compile a
+ * `try … finally`, and the lists must be refetched whatever happened.
+ */
+async function cancelSendingTextMessage({
+  currentUserId,
+  peerId,
+  outboxId,
+  t,
+  refetch,
+}: {
+  currentUserId: string;
+  peerId: string;
+  outboxId: string;
+  t: TFunction;
+  refetch: () => Promise<unknown>;
+}): Promise<void> {
+  try {
+    // Remove the local row first so no later flush can enqueue it again.
+    const removedLocally = await deleteUnclaimedTextOutboxJob(currentUserId, outboxId);
+    // 1:1 chat: every outgoing text goes to the peer.
+    const result = await cancelOwnTextMessage(peerId, outboxId);
+    if (result === 'already_sent') {
+      notifyInfo(t('chat.cancelSendTooLate'));
+    } else if (result === 'not_found' && !removedLocally) {
+      // A flush is sending it right now and the server has no job yet.
+      notifyInfo(t('chat.cancelSendRetry'));
+    } else {
+      await deleteTextOutboxJob(currentUserId, outboxId);
+    }
+  } catch (error) {
+    notifyDomainError(error, t('chat.cancelSendFailed'));
+  } finally {
+    await refetch();
+  }
+}
+
 /** What the composer is doing on top of a plain message: answering one, or editing my own. */
 export type ChatComposerContext =
   | { mode: 'reply'; messageId: string; authorIsMe: boolean; kind: 'text' | 'voice'; snippet: string }
@@ -375,7 +404,7 @@ export function useChatScreen(peerId: string) {
   const networkAvailable = canUseNetworkSession && online;
   const currentUserId = session?.user?.id ?? '';
   const queryClient = useQueryClient();
-  const { pauseUpload, resumeUpload, retryUpload, cancelUpload } = useUploadQueueActions();
+  const { busyUploadActions, handleUploadAction } = useChatUploadActions(t);
   const uploadJobs = useUploadJobs();
 
   const { setDraft: setPhotoDraft } = usePhotoDraft();
@@ -385,11 +414,6 @@ export function useChatScreen(peerId: string) {
   const [pasteImporting, setPasteImporting] = useState(false);
   const pasteImportingRef = useRef(false);
   const pasteIoRef = useRef<ChatPasteIo | null>(null);
-  const [busyUploadActions, setBusyUploadActions] = useState<ReadonlyMap<string, UploadRowAction>>(
-    () => new Map(),
-  );
-  const peerActionBusyRef = useRef(false);
-  const busyUploadActionsRef = useRef(new Map<string, UploadRowAction>());
 
   // Track the visible chat so the foreground notification handler can suppress banners for
   // messages from this peer. Focus-based (NOTIF-11): a chat under the viewer or under another chat
@@ -398,10 +422,16 @@ export function useChatScreen(peerId: string) {
     useCallback(() => (peerId ? claimActiveChatPeer(peerId) : undefined), [peerId]),
   );
 
-  const { peerProfileQuery, peerAvatarPath, peerAvatarUrls } = useChatPeerQueries(
+  const { peerProfileQuery, peerAvatarPath, peerAvatarUrl, peerUsername } = useChatPeerQueries(
     peerId,
     canUseNetworkSession,
   );
+  const { handleReportPeer, handleBlockPeer, handleDeleteConversation } = useChatPeerActions({
+    peerId,
+    peerUsername,
+    canUseNetworkSession,
+    t,
+  });
   const [messagePages, setMessagePages] = useChatMessagePages(peerId);
   const {
     messagesQuery,
@@ -726,27 +756,14 @@ export function useChatScreen(peerId: string) {
       notifyInfo(t('chat.cancelSendOffline'));
       return;
     }
-    try {
-      // Remove the local row first so no later flush can enqueue it again.
-      const removedLocally = await deleteUnclaimedTextOutboxJob(currentUserId, outboxId);
-      // 1:1 chat: every outgoing text goes to the peer.
-      const result = await cancelOwnTextMessage(peerId, outboxId);
-      if (result === 'already_sent') {
-        notifyInfo(t('chat.cancelSendTooLate'));
-      } else if (result === 'not_found' && !removedLocally) {
-        // A flush is sending it right now and the server has no job yet.
-        notifyInfo(t('chat.cancelSendRetry'));
-      } else {
-        await deleteTextOutboxJob(currentUserId, outboxId);
-      }
-    } catch (error) {
-      notifyDomainError(error, t('chat.cancelSendFailed'));
-    } finally {
-      await Promise.all([outboxQuery.refetch(), messagesQuery.refetch()]);
-    }
+    await cancelSendingTextMessage({
+      currentUserId,
+      peerId,
+      outboxId,
+      t,
+      refetch: () => Promise.all([outboxQuery.refetch(), messagesQuery.refetch()]),
+    });
   };
-
-    const peerUsername = peerProfileQuery.data?.username ?? null;
 
   const handleReportMessage = async (message: TextMessage, reason: ReportReason) => {
     if (!canUseNetworkSession) {
@@ -796,94 +813,6 @@ export function useChatScreen(peerId: string) {
     } catch (error) {
       notifyDomainError(error, t('chat.reportFailure'));
     }
-  };
-
-  const handleReportPeer = async (reason: ReportReason) => {
-    if (!canUseNetworkSession) {
-      notifyOffline();
-      return;
-    }
-    if (!peerId || peerActionBusyRef.current) return;
-    peerActionBusyRef.current = true;
-    await runWithFinally(
-      async () => {
-        try {
-          await reportContent({
-            reportedUserId: peerId,
-            reason,
-            details: 'User reported peer from chat header menu.',
-          });
-          notifySuccess(t('chat.reportPeerSuccess'));
-        } catch (error) {
-          notifyDomainError(error, t('chat.reportPeerFailure'));
-        }
-      },
-      () => {
-        peerActionBusyRef.current = false;
-      },
-    );
-  };
-
-  const handleBlockPeer = async () => {
-    if (!canUseNetworkSession) {
-      notifyOffline();
-      return;
-    }
-    if (!peerId || peerActionBusyRef.current) return;
-    peerActionBusyRef.current = true;
-    await runWithFinally(
-      async () => {
-        try {
-          await blockUser(peerId);
-          await Promise.all([
-            queryClient.invalidateQueries({ queryKey: queryKeys.blockedUsers }),
-            queryClient.invalidateQueries({ queryKey: queryKeys.acceptedFriends }),
-            queryClient.invalidateQueries({ queryKey: queryKeys.inboxNixesBundle }),
-            queryClient.invalidateQueries({ queryKey: queryKeys.inboxActivityBundle }),
-          ]);
-          notifySuccess(t('viewer.blockSuccess'));
-          router.back();
-        } catch (error) {
-          notifyDomainError(error, t('viewer.blockFailure'));
-        }
-      },
-      () => {
-        peerActionBusyRef.current = false;
-      },
-    );
-  };
-
-  const handleDeleteConversation = async () => {
-    if (!canUseNetworkSession) {
-      notifyOffline();
-      return;
-    }
-    if (!peerId || peerActionBusyRef.current) return;
-    peerActionBusyRef.current = true;
-    await runWithFinally(
-      async () => {
-        try {
-          await deleteConversationWithPeer(peerId);
-          await Promise.all([
-            queryClient.invalidateQueries({ queryKey: queryKeys.inboxNixesBundle }),
-            queryClient.invalidateQueries({ queryKey: queryKeys.inboxActivityBundle }),
-            queryClient.invalidateQueries({ queryKey: queryKeys.textMessagesWithPeer(peerId) }),
-            queryClient.invalidateQueries({ queryKey: ['chatNixesWithPeer', peerId] }),
-          ]);
-          notifySuccess(
-            peerUsername
-              ? t('inbox.deleteConversationSuccess', { username: peerUsername })
-              : t('inbox.deleteConversationSuccessGeneric')
-          );
-          router.back();
-        } catch (error) {
-          notifyDomainError(error, t('inbox.deleteConversationFailure'));
-        }
-      },
-      () => {
-        peerActionBusyRef.current = false;
-      },
-    );
   };
 
   const handleSetReaction = async (message: TextMessage, emoji: MessageReactionEmoji) => {
@@ -1152,40 +1081,6 @@ export function useChatScreen(peerId: string) {
     });
   };
 
-  const handleUploadAction = async (jobId: string, action: UploadRowAction) => {
-    if (busyUploadActionsRef.current.has(jobId)) return;
-    const operation =
-      action === 'pause'
-        ? pauseUpload
-        : action === 'resume'
-          ? resumeUpload
-          : action === 'retry'
-            ? retryUpload
-            : cancelUpload;
-
-    busyUploadActionsRef.current = new Map(busyUploadActionsRef.current).set(jobId, action);
-    setBusyUploadActions(busyUploadActionsRef.current);
-    await runWithFinally(
-      async () => {
-        try {
-          await withMinimumDuration(
-            operation(jobId),
-            action === 'retry' ? RETRY_FEEDBACK_MIN_MS : 0,
-          );
-        } catch (error) {
-          console.error(`Chat upload action ${action} failed`, error);
-          notifyError(t('chat.uploadActionFailure'));
-        }
-      },
-      () => {
-        const next = new Map(busyUploadActionsRef.current);
-        next.delete(jobId);
-        busyUploadActionsRef.current = next;
-        setBusyUploadActions(next);
-      },
-    );
-  };
-
   const handleSetMute = async (duration: '1h' | '24h' | 'forever' | 'off') => {
     if (!canUseNetworkSession) {
       notifyOffline();
@@ -1200,14 +1095,17 @@ export function useChatScreen(peerId: string) {
     }
   };
 
-  const peerAvatarUrl = peerAvatarPath ? (peerAvatarUrls[peerAvatarPath] ?? null) : null;
   const nixReactions = useNixReactions(nixes.map((nix) => nix.id));
-
-  // Full-screen loader only on cold messages — nixes stream into the timeline.
-  const messagesLoading =
-    canUseNetworkSession && messagesQuery.isPending && messagesQuery.data === undefined;
-  // Offline with nothing cached on this device (OFF-10): „no messages yet” would be a lie.
-  const offlineCacheMissing = !canUseNetworkSession && messagesQuery.data === undefined;
+  const status = chatScreenStatus({
+    canUseNetworkSession,
+    networkAvailable,
+    capabilities,
+    peerPending: peerProfileQuery.isPending,
+    messagesPending: messagesQuery.isPending,
+    hasCachedMessages: messagesQuery.data !== undefined,
+    messagesFailed: messagesQuery.isError,
+    nixesFailed: nixesQuery.isError,
+  });
 
   return {
     t,
@@ -1217,7 +1115,7 @@ export function useChatScreen(peerId: string) {
     peerProfile: peerProfileQuery.data,
     peerAvatarUrl,
     peerAvatarPath,
-    peerLoading: canUseNetworkSession && peerProfileQuery.isPending,
+    peerLoading: status.peerLoading,
     messages,
     nixes,
     chatUploadJobs,
@@ -1225,11 +1123,11 @@ export function useChatScreen(peerId: string) {
     busyUploadActions,
     reactionsByMessageId,
     nixReactionsById: nixReactions.byNixId,
-    messagesLoading,
-    offlineCacheMissing,
+    messagesLoading: status.messagesLoading,
+    offlineCacheMissing: status.offlineCacheMissing,
     loadingOlderMessages,
     onReachedOldestMessage,
-    messagesError: canUseNetworkSession && (messagesQuery.isError || nixesQuery.isError),
+    messagesError: status.messagesError,
     pasteInputEnabled: chatPasteFeatures.pasteInput,
     pasteImporting,
     handlePaste,
@@ -1256,8 +1154,8 @@ export function useChatScreen(peerId: string) {
     handleUnsendMessage,
     handleForwardMessage,
     canReplyToMessages: capabilities.messageReplies,
-    canSaveMessages: capabilities.savedMessages && canUseNetworkSession,
-    canRecordVoice: capabilities.voiceMessages && networkAvailable,
+    canSaveMessages: status.canSaveMessages,
+    canRecordVoice: status.canRecordVoice,
     voiceMessagesSupported: capabilities.voiceMessages,
     handleOpenCamera,
     canCopyMessages: isClipboardAvailable(),

@@ -86,7 +86,7 @@ import {
   shouldShowHoldHint,
 } from '../lib/cameraHoldHint';
 import { captureStatusVisibleMs } from '../lib/cameraStatusPill';
-import { paramFirst } from '../lib/previewRoute';
+import { paramFirst, validChatReturnPeerId } from '../lib/previewRoute';
 import { queryKeys } from '../lib/queryKeys';
 import { useAuth } from './useAuth';
 import {
@@ -223,14 +223,13 @@ export function useCameraScreen(): CameraScreenViewModel {
   const { colors } = useAppTheme();
   const motionEnabled = useMotionEnabled();
   const { user, canUseNetworkSession } = useAuth();
-  const searchParams = useLocalSearchParams<{
+  const { recipientId: recipientIdParam, returnTo: returnToParam } = useLocalSearchParams<{
     recipientId?: string | string[];
     returnTo?: string | string[];
   }>();
-  const presetRecipientId = paramFirst(searchParams.recipientId)?.trim() || null;
+  const presetRecipientId = paramFirst(recipientIdParam)?.trim() || null;
   /** Opened from a chat's camera button: the camera shows a close button back to that chat. */
-  const returnToChatPeerId =
-    paramFirst(searchParams.returnTo) === 'chat' ? presetRecipientId : null;
+  const returnToChatPeerId = validChatReturnPeerId(returnToParam, presetRecipientId);
   const { setSegments } = useVideoDraft();
   const { setDraft: setPhotoDraft } = usePhotoDraft();
   const insets = useScreenInsets('cameraTab');

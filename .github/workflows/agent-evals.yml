@@ -20,8 +20,8 @@ jobs:
     if: github.event.label.name == 'eval'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    # The API key is set only on the two steps that call Claude, never while dependencies install:
+    # a package's lifecycle script must not be able to read it.
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,15 +30,23 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - name: Install dependencies (no lifecycle scripts)
+        run: |
+          npm ci --ignore-scripts
+          npx patch-package
       - name: Claude Code + Expo plugin
         run: |
-          npm install -g @anthropic-ai/claude-code
+          npm install -g --ignore-scripts @anthropic-ai/claude-code
+          (cd "$(npm root -g)/@anthropic-ai/claude-code" && node install.cjs)
           claude plugin install expo@claude-plugins-official --scope project
       - run: npm run test:agent-evals
       - name: Instructions from main
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: npm run eval:agents -- --label main --instructions ref:origin/${{ github.base_ref }} --isolated --max-budget-usd 1.5
       - name: Instructions from PR
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: npm run eval:agents -- --label pr --instructions head --isolated --max-budget-usd 1.5
       - name: Comment results
         if: always()

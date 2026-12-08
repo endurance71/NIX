@@ -26,11 +26,11 @@ const LOGO_DRAW_MS = 2400;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 /** Faint moments drifting behind the logo (the welcome-tour photos, see assets/onboarding). */
-const BACKDROP: readonly { image: ImageSource; x: number; y: number; rotate: number; size: number; phase: number }[] = [
-  { image: require('../../../assets/onboarding/welcome.jpg'), x: -0.34, y: 0.1, rotate: -12, size: 0.36, phase: 0 },
-  { image: require('../../../assets/onboarding/memories.jpg'), x: 0.36, y: 0.06, rotate: 10, size: 0.32, phase: 0.3 },
-  { image: require('../../../assets/onboarding/capture.jpg'), x: -0.42, y: 0.3, rotate: 8, size: 0.26, phase: 0.55 },
-  { image: require('../../../assets/onboarding/chat.jpg'), x: 0.42, y: 0.28, rotate: -9, size: 0.27, phase: 0.8 },
+const BACKDROP: readonly { id: string; image: ImageSource; x: number; y: number; rotate: number; size: number; phase: number }[] = [
+  { id: 'welcome', image: require('../../../assets/onboarding/welcome.jpg'), x: -0.34, y: 0.1, rotate: -12, size: 0.36, phase: 0 },
+  { id: 'memories', image: require('../../../assets/onboarding/memories.jpg'), x: 0.36, y: 0.06, rotate: 10, size: 0.32, phase: 0.3 },
+  { id: 'capture', image: require('../../../assets/onboarding/capture.jpg'), x: -0.42, y: 0.3, rotate: 8, size: 0.26, phase: 0.55 },
+  { id: 'chat', image: require('../../../assets/onboarding/chat.jpg'), x: 0.42, y: 0.28, rotate: -9, size: 0.27, phase: 0.8 },
 ];
 
 /** Space the hero takes above the form, below the safe area. */
@@ -102,9 +102,9 @@ export function LoginStage({ children }: { children: (formTop: number, formBotto
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <AmbientGlow color={colors.accent} width={width} height={height} motionEnabled={motionEnabled} centerY={0.2} intensity={isDark ? 1 : 0.65} />
-      {BACKDROP.map((card, index) => (
+      {BACKDROP.map(({ id, ...card }) => (
         <BackdropCard
-          key={index}
+          key={id}
           {...card}
           drift={drift}
           width={width}

@@ -6,6 +6,12 @@ import { useAppTheme } from '../../hooks/useAppTheme';
 import { canUseLiquidGlass } from '../../lib/liquidGlass';
 import { APP_ICON_SIZE, resolveAppIconName, type AppIconName } from '../../theme/app-icons';
 import { typography } from '../../theme/typography';
+import {
+  MESSAGE_ACTION_MENU_ROW_HEIGHT as ROW_HEIGHT,
+  MESSAGE_ACTION_MENU_SECTION_BREAK as SECTION_BREAK,
+  MESSAGE_ACTION_MENU_VERTICAL_PAD as MENU_VERTICAL_PAD,
+  MESSAGE_ACTION_MENU_WIDTH,
+} from '../../lib/chatMessageActionMenuMetrics';
 
 export type MessageActionMenuItem = {
   key: string;
@@ -17,22 +23,8 @@ export type MessageActionMenuItem = {
   onPress: () => void;
 };
 
-export const MESSAGE_ACTION_MENU_WIDTH = 236;
-const ROW_HEIGHT = 44;
-const MENU_VERTICAL_PAD = 8;
-const SECTION_BREAK = 17;
 const MENU_RADIUS = 28;
 const ICON_COLUMN = 26;
-
-function sectionBreaks(items: readonly Pick<MessageActionMenuItem, 'section'>[]): number {
-  return items.reduce((count, item, index) => (index > 0 && item.section !== items[index - 1].section ? count + 1 : count), 0);
-}
-
-/** Height of the menu for these items, for the overlay layout. */
-export function messageActionMenuHeight(items: readonly Pick<MessageActionMenuItem, 'section'>[]): number {
-  if (items.length === 0) return 0;
-  return MENU_VERTICAL_PAD * 2 + items.length * ROW_HEIGHT + sectionBreaks(items) * SECTION_BREAK;
-}
 
 /**
  * The iMessage context menu under a long-pressed bubble: one glass card, the SF Symbol in front

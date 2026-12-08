@@ -7,6 +7,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactElement,
+  type ReactNode,
   type Ref,
   type RefObject,
 } from 'react';
@@ -71,12 +73,11 @@ import { selection } from '../../lib/haptics';
 import { isNixFirstOpenAvailable, isNixReplayAvailable } from '../../lib/nixReplay';
 import {
   buildUnifiedChatTimeline,
-  formatChatTime,
   type ChatBubbleGroupPosition,
   type ChatSeparatorRelativeLabels,
   type ChatTimelineItem,
 } from '../../lib/chatTimeline';
-import { chatMessageAccessibilityLabel, shouldShowComposerCounter } from '../../lib/chatMessageA11y';
+import { shouldShowComposerCounter } from '../../lib/chatMessageA11y';
 import {
   countAppendedIncomingItems,
   distanceFromListEnd,
@@ -86,10 +87,7 @@ import { useCalendarDayClock } from '../../hooks/useCalendarDayClock';
 import type { ChatOutboxStatus } from '../../lib/chatOutboxMessages';
 import type { ChatPastePayload } from '../../lib/chatPaste';
 import type { UploadRowAction } from '../../lib/inboxPresentation';
-import {
-  MESSAGE_REACTION_EMOJIS,
-  MESSAGE_REACTION_GLYPHS,
-} from '../../services/messageReactionService';
+import { MESSAGE_REACTION_GLYPHS } from '../../services/messageReactionService';
 import type { ChatNixEvent } from '../../services/nixService';
 import { TEXT_MESSAGE_MAX_LENGTH } from '../../services/textMessageService';
 import {
@@ -124,7 +122,7 @@ import { TextInputWrapper } from 'expo-paste-input';
 import i18n from '../../lib/i18n';
 import { notifyError } from '../../lib/appNotify';
 import { chatBubbleShape } from '../../lib/chatBubbleShape';
-import { chatSavedState, chatVoiceInfo, formatVoiceDuration } from '../../lib/chatMessageExtras';
+import { chatSavedState, chatVoiceInfo } from '../../lib/chatMessageExtras';
 import {
   ChatVoicePlaybackContext,
   useChatVoicePlayback,
@@ -145,9 +143,24 @@ import {
 } from '../../lib/chatMessageActions';
 import { MessageReplyHeader } from './MessageReplyHeader';
 import { SwipeToReply } from './SwipeToReply';
-import { ComposerContextPresence } from './ComposerContextBar';
+import { ComposerContextPresence, type ComposerContextBarContent } from './ComposerContextBar';
 import type { MessageActionMenuItem } from './MessageActionMenu';
 import { MessageOverlay, type MessageOverlayRequest } from './MessageOverlay';
+import {
+  bubbleAccessibilityActions,
+  bubbleAccessibilityLabel,
+  bubbleCapabilities,
+  bubbleMenuItemKeys,
+  bubbleNixReplyContext,
+  bubbleQuote,
+  bubbleRotorFlags,
+  nixReplyTexts,
+  ownReactionEmoji,
+  runBubbleAccessibilityAction,
+  type BubbleCapabilities,
+  type BubbleMenuItemKey,
+  type BubbleQuote,
+} from '../../lib/chatBubbleInteraction';
 
 type ChatTimelineEntry = ChatTimelineItem<OptimisticTextMessage>;
 
@@ -336,6 +349,81 @@ type BubbleVoiceProps = {
   waveform: readonly number[];
 };
 
+/** The bubble's content (voice player or text) and its outbox status line. */
+function MessageBubbleBody({
+  messageId,
+  body,
+  voice,
+  expired,
+  isOwn,
+  labelColor,
+  statusText,
+}: {
+  messageId: string;
+  body: string;
+  voice: BubbleVoiceProps | null;
+  expired: boolean;
+  isOwn: boolean;
+  labelColor: string;
+  statusText: string | null;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <>
+      {/* A tombstone has no body left: only the status explains what happened (OFF-4). */}
+      {expired ? null : voice ? (
+        <VoiceMessageBody
+          messageId={messageId}
+          durationMs={voice.durationMs}
+          waveform={voice.waveform}
+          color={labelColor}
+          buttonFill={isOwn ? colors.onChatBubbleOwn : colors.accent}
+          buttonGlyph={isOwn ? colors.accent : colors.onAccent}
+        />
+      ) : (
+        <Text style={[styles.bubbleText, { color: labelColor }]}>{body}</Text>
+      )}
+      {statusText ? (
+        <Text
+          style={[expired ? styles.expiredText : styles.outboxStatusText, { color: labelColor }]}>
+          {statusText}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Beside the bubble, not inside it: inside, the spinner grew the bubble while sending (and pushed
+ * a fresh bubble under the composer), then the bubble shrank again.
+ */
+function SendingSpinner({ isOwn }: { isOwn: boolean }) {
+  const { colors } = useAppTheme();
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.sendingSpinnerSlot, isOwn ? styles.sendingSpinnerOwn : styles.sendingSpinnerIncoming]}>
+      <ActivityIndicator size="small" color={colors.secondaryLabel} />
+    </View>
+  );
+}
+
+type MessageBubbleContentProps = {
+  messageId: string;
+  body: string;
+  voice: BubbleVoiceProps | null;
+  outboxStatus: ChatOutboxStatus | null;
+  isOwn: boolean;
+  group: ChatBubbleGroupPosition | undefined;
+  bubbleBg: string;
+  labelColor: string;
+  reactions: readonly MessageReaction[];
+  currentUserId: string;
+  ownReactionBg: string;
+  peerReactionBg: string;
+  onPressBadge: () => void;
+};
+
 function MessageBubbleContent({
   messageId,
   body,
@@ -350,25 +438,9 @@ function MessageBubbleContent({
   ownReactionBg,
   peerReactionBg,
   onPressBadge,
-}: {
-  messageId: string;
-  body: string;
-  voice: BubbleVoiceProps | null;
-  outboxStatus: ChatOutboxStatus | null;
-  isOwn: boolean;
-  group: ChatBubbleGroupPosition | undefined;
-  bubbleBg: string;
-  labelColor: string;
-  reactions: readonly MessageReaction[];
-  currentUserId: string;
-  ownReactionBg: string;
-  peerReactionBg: string;
-  onPressBadge: () => void;
-}) {
-  const { colors } = useAppTheme();
+}: MessageBubbleContentProps) {
   const hasReactions = reactions.length > 0;
   const expired = outboxStatus === 'expired';
-  const statusText = outboxStatusText(outboxStatus);
   const shape = chatBubbleShape(group, isOwn);
   // A tombstone is a translucent fill: a tail behind it would show through.
   const showTail = shape.showTail && !expired;
@@ -393,35 +465,17 @@ function MessageBubbleContent({
               borderBottomRightRadius: shape.borderBottomRightRadius,
             },
           ]}>
-          {/* A tombstone has no body left: only the status explains what happened (OFF-4). */}
-          {expired ? null : voice ? (
-            <VoiceMessageBody
-              messageId={messageId}
-              durationMs={voice.durationMs}
-              waveform={voice.waveform}
-              color={labelColor}
-              buttonFill={isOwn ? colors.onChatBubbleOwn : colors.accent}
-              buttonGlyph={isOwn ? colors.accent : colors.onAccent}
-            />
-          ) : (
-            <Text style={[styles.bubbleText, { color: labelColor }]}>{body}</Text>
-          )}
-          {statusText ? (
-            <Text
-              style={[expired ? styles.expiredText : styles.outboxStatusText, { color: labelColor }]}>
-              {statusText}
-            </Text>
-          ) : null}
+          <MessageBubbleBody
+            messageId={messageId}
+            body={body}
+            voice={voice}
+            expired={expired}
+            isOwn={isOwn}
+            labelColor={labelColor}
+            statusText={outboxStatusText(outboxStatus)}
+          />
         </View>
-        {/* Beside the bubble, not inside it: inside, the spinner grew the bubble while sending
-            (and pushed a fresh bubble under the composer), then the bubble shrank again. */}
-        {outboxStatus === 'sending' ? (
-          <View
-            pointerEvents="none"
-            style={[styles.sendingSpinnerSlot, isOwn ? styles.sendingSpinnerOwn : styles.sendingSpinnerIncoming]}>
-            <ActivityIndicator size="small" color={colors.secondaryLabel} />
-          </View>
-        ) : null}
+        {outboxStatus === 'sending' ? <SendingSpinner isOwn={isOwn} /> : null}
       </View>
       <ReactionBadges
         reactions={reactions}
@@ -524,59 +578,6 @@ type MessageBubbleProps = {
   onShowQuotedMessage: (messageId: string) => void;
 };
 
-type BubbleAccessibilityAction = { name: string; label: string };
-
-/** VoiceOver rotor actions of a bubble; `activate` (play / pause) only for a voice message. */
-function bubbleAccessibilityActions(
-  t: ChatScreenViewModel['t'],
-  flags: {
-    playable: boolean;
-    playing: boolean;
-    canReact: boolean;
-    myEmoji: MessageReactionEmoji | null;
-    canSave: boolean;
-    saved: boolean;
-    copyable: boolean;
-    reportable: boolean;
-    retryable: boolean;
-    deletable: boolean;
-    showRepliedNix: boolean;
-    showQuoted: boolean;
-    messageActions: ChatMessageActions;
-  },
-): BubbleAccessibilityAction[] {
-  const actions: BubbleAccessibilityAction[] = [];
-  if (flags.showRepliedNix) actions.push({ name: 'showNix', label: t('chat.replyShowNix') });
-  if (flags.showQuoted) actions.push({ name: 'showQuoted', label: t('chat.replyShowMessage') });
-  if (flags.messageActions.reply) actions.push({ name: 'reply', label: t('chat.reply') });
-  if (flags.playable) {
-    actions.push({ name: 'activate', label: flags.playing ? t('chat.voicePause') : t('chat.voicePlay') });
-  }
-  if (flags.canReact) {
-    for (const emoji of MESSAGE_REACTION_EMOJIS) {
-      const glyph = MESSAGE_REACTION_GLYPHS[emoji];
-      actions.push({
-        name: `react:${emoji}`,
-        label:
-          flags.myEmoji === emoji
-            ? t('chat.removeReactionWith', { emoji: glyph })
-            : t('chat.reactWith', { emoji: glyph }),
-      });
-    }
-  }
-  if (flags.canSave) {
-    actions.push({ name: 'toggleSave', label: flags.saved ? t('chat.unsaveMessage') : t('chat.saveMessage') });
-  }
-  if (flags.copyable) actions.push({ name: 'copy', label: t('chat.copy') });
-  if (flags.messageActions.edit) actions.push({ name: 'edit', label: t('chat.edit') });
-  if (flags.messageActions.forward) actions.push({ name: 'forward', label: t('chat.forward') });
-  if (flags.messageActions.unsend) actions.push({ name: 'unsend', label: t('chat.unsend') });
-  if (flags.reportable) actions.push({ name: 'report', label: t('chat.reportMessage') });
-  if (flags.retryable) actions.push({ name: 'retry', label: t('chat.retrySend') });
-  if (flags.deletable) actions.push({ name: 'delete', label: t('chat.deleteFailed') });
-  return actions;
-}
-
 function bubbleColors(
   colors: ReturnType<typeof useAppTheme>['colors'],
   expired: boolean,
@@ -586,78 +587,6 @@ function bubbleColors(
   return isOwn
     ? { bubbleBg: colors.accent, labelColor: colors.onChatBubbleOwn }
     : { bubbleBg: colors.chatBubbleIncoming, labelColor: colors.label };
-}
-
-type BubbleActionHandlers = {
-  activate: () => void;
-  react: (emoji: MessageReactionEmoji) => void;
-  toggleSave: () => void;
-  copy: () => void;
-  report: () => void;
-  retry: () => void;
-  delete: () => void;
-  showNix: () => void;
-  showQuoted: () => void;
-  reply: () => void;
-  edit: () => void;
-  forward: () => void;
-  unsend: () => void;
-};
-
-const SIMPLE_BUBBLE_ACTIONS = [
-  'activate',
-  'toggleSave',
-  'copy',
-  'report',
-  'retry',
-  'delete',
-  'showNix',
-  'showQuoted',
-  'reply',
-  'edit',
-  'forward',
-  'unsend',
-] as const;
-
-function runBubbleAccessibilityAction(name: string, handlers: BubbleActionHandlers) {
-  if (name.startsWith('react:')) {
-    handlers.react(name.slice('react:'.length) as MessageReactionEmoji);
-    return;
-  }
-  if ((SIMPLE_BUBBLE_ACTIONS as readonly string[]).includes(name)) {
-    handlers[name as (typeof SIMPLE_BUBBLE_ACTIONS)[number]]();
-  }
-}
-
-type BubbleInteractionMode = {
-  /** Tombstone: confirm removal; failed: retry; voice: play / pause; plain text: nothing. */
-  press: 'expired' | 'retry' | 'voice' | null;
-  longPress: 'expired' | 'failed' | 'cancelSending' | 'report' | 'none' | 'picker';
-};
-
-function bubbleInteractionMode(params: {
-  expired: boolean;
-  failed: boolean;
-  outboxId: string | null;
-  isVoice: boolean;
-  canReact: boolean;
-  copyable: boolean;
-  canSave: boolean;
-  isOwn: boolean;
-  sending: boolean;
-  /** Reply / edit / unsend / forward: the menu has something to offer. */
-  hasMenuActions: boolean;
-}): BubbleInteractionMode {
-  if (params.expired) return { press: 'expired', longPress: 'expired' };
-  if (params.failed && params.outboxId) return { press: 'retry', longPress: 'failed' };
-  // Still waiting for moderation / delivery: the sender may cancel it.
-  if (params.sending && params.outboxId) return { press: null, longPress: 'cancelSending' };
-  const press = params.isVoice ? 'voice' : null;
-  // Offline or still sending: no reactions, but Copy / Save (and Report) stay available.
-  if (!params.canReact && !params.copyable && !params.canSave && !params.hasMenuActions) {
-    return { press, longPress: params.isOwn ? 'none' : 'report' };
-  }
-  return { press, longPress: 'picker' };
 }
 
 function confirmExpiredOutbox(t: ChatScreenViewModel['t'], remove: () => void) {
@@ -679,40 +608,66 @@ function showFailedOutboxActions(
   ]);
 }
 
-/** What VoiceOver reads as the content: the text, „Wiadomość głosowa, 0:12”, or nothing. */
-function bubbleAccessibilityBody(
+function confirmCancelSending(t: ChatScreenViewModel['t'], cancel: () => void) {
+  Alert.alert(t('chat.sendingTitle'), undefined, [
+    { text: t('chat.cancelSending'), style: 'destructive', onPress: cancel },
+    { text: t('common.close'), style: 'cancel' },
+  ]);
+}
+
+/** Label, icon and section of one long-press menu entry. */
+function bubbleMenuItemSpec(
   t: ChatScreenViewModel['t'],
-  params: { expired: boolean; voiceDurationMs: number | null; body: string },
-): string {
-  if (params.expired) return '';
-  if (params.voiceDurationMs !== null) {
-    return t('chat.voiceMessageA11y', { duration: formatVoiceDuration(params.voiceDurationMs) });
+  key: BubbleMenuItemKey,
+  saved: boolean,
+): Pick<MessageActionMenuItem, 'section' | 'label' | 'icon' | 'destructive'> {
+  switch (key) {
+    case 'reply':
+      return { section: 0, label: t('chat.reply'), icon: 'reply', destructive: false };
+    case 'copy':
+      return { section: 1, label: t('chat.copy'), icon: 'copy', destructive: false };
+    case 'edit':
+      return { section: 1, label: t('chat.edit'), icon: 'edit', destructive: false };
+    case 'forward':
+      return { section: 1, label: t('chat.forward'), icon: 'forward', destructive: false };
+    case 'save':
+      return {
+        section: 1,
+        label: saved ? t('chat.unsaveMessage') : t('chat.saveMessage'),
+        icon: saved ? 'unsaveMessage' : 'saveMessage',
+        destructive: false,
+      };
+    case 'unsend':
+      return { section: 2, label: t('chat.unsend'), icon: 'unsend', destructive: true };
+    case 'report':
+      return { section: 2, label: t('chat.reportMessage'), icon: 'report', destructive: true };
   }
-  return params.body;
 }
 
-/** Pill text and VoiceOver text of a reply's quoted header. */
-function nixReplyTexts(
+/** The system context menu of a bubble (Messages order; see `bubbleMenuItemKeys`). */
+function messageBubbleMenu(
   t: ChatScreenViewModel['t'],
-  isOwn: boolean,
-): { label: string; a11y: string } {
-  // My reply answers the peer's NiX; the peer's reply answers mine (see chatNixReplyContext).
-  // The pill carries no name: in a 1:1 chat it is redundant, and Polish would need the genitive
-  // ("od Damiana") — the undeclined name read wrong and truncated the pill.
-  return isOwn
-    ? { label: t('chat.replyToPeerNix'), a11y: t('chat.a11yReplyToPeerNix') }
-    : { label: t('chat.replyToYourNix'), a11y: t('chat.a11yReplyToYourNix') };
-}
-
-/** VoiceOver text of the save state, or `null`. */
-function savedAccessibilityText(
-  t: ChatScreenViewModel['t'],
-  savedBy: 'me' | 'peer' | null,
-  peerName: string,
-): string | null {
-  if (savedBy === 'me') return t('chat.a11ySavedByYou');
-  if (savedBy === 'peer') return t('chat.a11ySavedByPeer', { name: peerName });
-  return null;
+  props: MessageBubbleProps,
+  copyable: boolean,
+): MessageActionMenuItem[] {
+  const { messageId, savedBy } = props;
+  const handlers: Record<BubbleMenuItemKey, () => void> = {
+    reply: () => props.onReply(messageId),
+    copy: () => props.onCopy(messageId),
+    edit: () => props.onEdit(messageId),
+    forward: () => props.onForward(messageId),
+    save: () => props.onSetSaved(messageId, !savedBy),
+    unsend: () => props.onUnsend(messageId),
+    report: () => props.onReport(messageId),
+  };
+  const keys = bubbleMenuItemKeys({
+    actions: props.actions,
+    copyable,
+    canSave: props.canSave,
+    isOwn: props.isOwn,
+    outboxStatus: props.outboxStatus,
+  });
+  return keys.map((key) => ({ key, ...bubbleMenuItemSpec(t, key, Boolean(savedBy)), onPress: handlers[key] }));
 }
 
 const EMPTY_WAVEFORM: readonly number[] = [];
@@ -727,96 +682,36 @@ type BubbleOverlayRequest = Omit<MessageOverlayRequest, 'target'> & {
 };
 
 /**
- * Memoized with primitive props and id-keyed stable handlers (PERF-10): a re-render of the
- * screen (new data, picker focus elsewhere) skips every bubble whose own data did not change.
+ * Tap, double tap, long press and VoiceOver actions of a bubble. Long press outside the overlay
+ * menu handles tombstones, failed / sending texts and the offline report.
  */
-const MessageBubble = memo(function MessageBubble({
-  messageId,
-  body,
-  createdAt,
-  locale,
-  isOwn,
-  senderName,
-  peerName,
-  isOptimistic,
-  outboxStatus,
-  outboxId,
-  receipt,
-  maxWidth,
-  reactions,
-  currentUserId,
-  canReact,
-  canCopy,
-  group,
-  savedBy,
-  canSave,
-  voiceDurationMs,
-  voiceWaveform,
-  replyToNixId,
-  replyToNixKind,
-  replyToNixInTimeline,
-  quoteAuthor,
-  quoteSnippet,
-  quoteIsVoice,
-  quoteMessageId,
-  quoteInTimeline,
-  edited,
-  highlighted,
-  actions,
-  onReact,
-  onRemoveReaction,
-  onOpenOverlay,
-  onCopy,
-  onReport,
-  onRetry,
-  onDeleteOutbox,
-  onCancelSending,
-  onSetSaved,
-  onToggleVoice,
-  onShowRepliedNix,
-  onReply,
-  onEdit,
-  onUnsend,
-  onForward,
-  onShowQuotedMessage,
-}: MessageBubbleProps) {
-  const { colors } = useAppTheme();
-  const { t } = useTranslation();
-  const expired = outboxStatus === 'expired';
-  const failed = outboxStatus === 'failed';
-  const isVoice = voiceDurationMs !== null;
-  const voicePhase = useVoicePhase(messageId, isVoice);
-  const { bubbleBg, labelColor } = bubbleColors(colors, expired, isOwn);
-  const ownReactionBg = colors.accent;
-  const peerReactionBg = colors.chatBubbleIncoming;
-  const hasReactions = reactions.length > 0;
-  const motionEnabled = useMotionEnabled();
-  const copyable = canCopy && !isVoice && !expired && body.trim().length > 0;
-  const shape = chatBubbleShape(group, isOwn);
-  const voice = useMemo<BubbleVoiceProps | null>(
-    () =>
-      voiceDurationMs === null
-        ? null
-        : { durationMs: voiceDurationMs, waveform: voiceWaveform ?? EMPTY_WAVEFORM },
-    [voiceDurationMs, voiceWaveform],
-  );
+function useMessageBubblePress(
+  props: MessageBubbleProps,
+  {
+    t,
+    bubbleRef,
+    capabilities,
+    nixReply,
+    preview,
+    menuActions,
+  }: {
+    t: ChatScreenViewModel['t'];
+    /** The bubble's frame is measured from here when the overlay opens. */
+    bubbleRef: RefObject<ViewInstance | null>;
+    capabilities: BubbleCapabilities;
+    nixReply: ChatNixReplyContext | null;
+    /** The copy that lifts above the blur on long press. */
+    preview: ReactElement;
+    menuActions: MessageActionMenuItem[];
+  },
+) {
+  const { messageId, outboxId, isOwn, canReact, savedBy, quoteMessageId } = props;
+  const { mode, nativeMenu, copyable, doubleTapEnabled } = capabilities;
+  const lastTapAtRef = useRef(0);
 
   const confirmExpired = () => {
-    if (outboxId) confirmExpiredOutbox(t, () => onDeleteOutbox(outboxId));
+    if (outboxId) confirmExpiredOutbox(t, () => props.onDeleteOutbox(outboxId));
   };
-
-  const mode = bubbleInteractionMode({
-    expired,
-    failed,
-    outboxId,
-    isVoice,
-    canReact,
-    copyable,
-    canSave,
-    isOwn,
-    sending: outboxStatus === 'sending',
-    hasMenuActions: actions.reply || actions.edit || actions.unsend || actions.forward,
-  });
 
   /** Long press outside the system menu: tombstones, failed / sending texts, offline report. */
   const onLongPressBubble = () => {
@@ -827,22 +722,17 @@ const MessageBubble = memo(function MessageBubble({
       case 'failed':
         if (outboxId) {
           showFailedOutboxActions(t, {
-            retry: () => onRetry(outboxId),
-            copy: copyable ? () => onCopy(messageId) : null,
-            remove: () => onDeleteOutbox(outboxId),
+            retry: () => props.onRetry(outboxId),
+            copy: copyable ? () => props.onCopy(messageId) : null,
+            remove: () => props.onDeleteOutbox(outboxId),
           });
         }
         return;
       case 'cancelSending':
-        if (outboxId) {
-          Alert.alert(t('chat.sendingTitle'), undefined, [
-            { text: t('chat.cancelSending'), style: 'destructive', onPress: () => onCancelSending(outboxId) },
-            { text: t('common.close'), style: 'cancel' },
-          ]);
-        }
+        if (outboxId) confirmCancelSending(t, () => props.onCancelSending(outboxId));
         return;
       case 'report':
-        onReport(messageId);
+        props.onReport(messageId);
         return;
       default:
         // `none`, and `picker`: the system context menu handles that long press itself.
@@ -852,146 +742,46 @@ const MessageBubble = memo(function MessageBubble({
 
   const pressHandlers = {
     expired: confirmExpired,
-    retry: () => (outboxId ? onRetry(outboxId) : undefined),
-    voice: () => onToggleVoice(messageId),
+    retry: () => (outboxId ? props.onRetry(outboxId) : undefined),
+    voice: () => props.onToggleVoice(messageId),
   };
   const onPress = mode.press ? pressHandlers[mode.press] : undefined;
 
-  const myEmoji = reactions.find((reaction) => reaction.user_id === currentUserId)?.emoji ?? null;
-  const statusText = outboxStatusText(outboxStatus);
-  const replyContext: ChatNixReplyContext | null =
-    replyToNixId && !expired
-      ? {
-          nixId: replyToNixId,
-          kind: replyToNixKind,
-          nixOwner: isOwn ? 'peer' : 'mine',
-          inTimeline: replyToNixInTimeline,
-        }
-      : null;
-  const replyTexts = replyContext ? nixReplyTexts(t, isOwn) : null;
-  const hasQuote = quoteAuthor !== null && !expired;
-  const quoteText = quoteIsVoice ? t('chat.quotedVoice') : quoteSnippet;
-  const quoteA11y = hasQuote ? t('chat.a11yReplyToMessage', { author: quoteAuthor, text: quoteText }) : null;
-  const accessibilityLabel = chatMessageAccessibilityLabel({
-    sender: senderName,
-    body: bubbleAccessibilityBody(t, { expired, voiceDurationMs, body }),
-    replyContext: [replyTexts?.a11y, quoteA11y].filter(Boolean).join(', ') || null,
-    time: formatChatTime(createdAt, locale),
-    edited: edited ? t('chat.a11yEdited') : null,
-    status: statusText,
-    saved: savedAccessibilityText(t, savedBy, peerName),
-    reactions: reactions.map((reaction) => ({
-      glyph: MESSAGE_REACTION_GLYPHS[reaction.emoji],
-      by: reaction.user_id === currentUserId ? t('chat.a11yYou') : peerName,
-    })),
-    formatReactions: (list) => t('chat.a11yReactions', { list }),
-  });
-  // Everything the long-press bar offers, reachable with the VoiceOver rotor.
-  const accessibilityActions = bubbleAccessibilityActions(t, {
-    playable: isVoice && !expired && !failed,
-    playing: voicePhase === 'playing',
-    canReact,
-    myEmoji,
-    canSave,
-    saved: savedBy !== null,
-    copyable,
-    reportable: !isOwn && outboxStatus === null,
-    retryable: failed && outboxId !== null,
-    deletable: (failed || expired) && outboxId !== null,
-    showRepliedNix: replyContext?.inTimeline === true,
-    showQuoted: hasQuote && quoteInTimeline,
-    messageActions: actions,
-  });
   const onAccessibilityAction = (event: AccessibilityActionEvent) => {
     runBubbleAccessibilityAction(event.nativeEvent.actionName, {
       activate: () => onPress?.(),
-      react: (emoji) => onReact(messageId, emoji),
-      toggleSave: () => onSetSaved(messageId, !savedBy),
-      copy: () => onCopy(messageId),
-      report: () => onReport(messageId),
-      retry: () => (outboxId ? onRetry(outboxId) : undefined),
-      delete: () => (outboxId ? onDeleteOutbox(outboxId) : undefined),
-      showNix: () => (replyContext ? onShowRepliedNix(replyContext.nixId) : undefined),
-      showQuoted: () => (quoteMessageId ? onShowQuotedMessage(quoteMessageId) : undefined),
-      reply: () => onReply(messageId),
-      edit: () => onEdit(messageId),
-      forward: () => onForward(messageId),
-      unsend: () => onUnsend(messageId),
+      react: (emoji) => props.onReact(messageId, emoji),
+      toggleSave: () => props.onSetSaved(messageId, !savedBy),
+      copy: () => props.onCopy(messageId),
+      report: () => props.onReport(messageId),
+      retry: () => (outboxId ? props.onRetry(outboxId) : undefined),
+      delete: () => (outboxId ? props.onDeleteOutbox(outboxId) : undefined),
+      showNix: () => (nixReply ? props.onShowRepliedNix(nixReply.nixId) : undefined),
+      showQuoted: () => (quoteMessageId ? props.onShowQuotedMessage(quoteMessageId) : undefined),
+      reply: () => props.onReply(messageId),
+      edit: () => props.onEdit(messageId),
+      forward: () => props.onForward(messageId),
+      unsend: () => props.onUnsend(messageId),
     });
   };
 
-  // The system context menu (Messages order): Reply, Copy, Edit, Forward, Save, then the
-  // destructive Undo Send / Report.
-  const nativeMenu = mode.longPress === 'picker';
-  const menuActions: MessageActionMenuItem[] = [];
-  if (nativeMenu) {
-    if (actions.reply) {
-      menuActions.push({ key: 'reply', section: 0, label: t('chat.reply'), icon: 'reply', destructive: false, onPress: () => onReply(messageId) });
-    }
-    if (copyable) {
-      menuActions.push({ key: 'copy', section: 1, label: t('chat.copy'), icon: 'copy', destructive: false, onPress: () => onCopy(messageId) });
-    }
-    if (actions.edit) {
-      menuActions.push({ key: 'edit', section: 1, label: t('chat.edit'), icon: 'edit', destructive: false, onPress: () => onEdit(messageId) });
-    }
-    if (actions.forward) {
-      menuActions.push({ key: 'forward', section: 1, label: t('chat.forward'), icon: 'forward', destructive: false, onPress: () => onForward(messageId) });
-    }
-    if (canSave) {
-      menuActions.push({
-        key: 'save',
-        section: 1,
-        label: savedBy ? t('chat.unsaveMessage') : t('chat.saveMessage'),
-        icon: savedBy ? 'unsaveMessage' : 'saveMessage',
-        destructive: false,
-        onPress: () => onSetSaved(messageId, !savedBy),
-      });
-    }
-    if (actions.unsend) {
-      menuActions.push({ key: 'unsend', section: 2, label: t('chat.unsend'), icon: 'unsend', destructive: true, onPress: () => onUnsend(messageId) });
-    }
-    if (!isOwn && outboxStatus === null) {
-      menuActions.push({ key: 'report', section: 2, label: t('chat.reportMessage'), icon: 'report', destructive: true, onPress: () => onReport(messageId) });
-    }
-  }
-  // Double tap opens the Tapback bar on a text bubble; a voice bubble's single tap plays it.
-  const bubbleRef = useRef<ViewInstance>(null);
-  const doubleTapEnabled = canReact && !isVoice && mode.press === null;
-  // The copy that lifts above the blur on long press (its badge does nothing there).
-  const previewContent = (
-    <MessageBubbleContent
-      messageId={messageId}
-      body={body}
-      voice={voice}
-      outboxStatus={outboxStatus}
-      isOwn={isOwn}
-      group={group}
-      bubbleBg={bubbleBg}
-      labelColor={labelColor}
-      reactions={reactions}
-      currentUserId={currentUserId}
-      ownReactionBg={ownReactionBg}
-      peerReactionBg={peerReactionBg}
-      onPressBadge={NOOP}
-    />
-  );
   const openOverlay = (overlayMode: MessageOverlayRequest['mode']) => {
     bubbleRef.current?.measureInWindow((x, y, width, height) => {
       selection();
-      onOpenOverlay({
+      props.onOpenOverlay({
         mode: overlayMode,
         messageId,
         isOwn,
         canReact,
         frame: { x, y, width, height },
         // A clear copy of the bubble lifts above the blur (badges and tail included).
-        preview: overlayMode === 'menu' ? previewContent : null,
+        preview: overlayMode === 'menu' ? preview : null,
         actions: overlayMode === 'menu' ? menuActions : [],
       });
     });
   };
   const openTapback = () => openOverlay('tapback');
-  const lastTapAtRef = useRef(0);
+  // Double tap opens the Tapback bar on a text bubble; a voice bubble's single tap plays it.
   const onBubblePress = () => {
     if (onPress) {
       onPress();
@@ -1006,44 +796,42 @@ const MessageBubble = memo(function MessageBubble({
       lastTapAtRef.current = now;
     }
   };
-  const bubbleContent = (
-    <MessageBubbleContent
-      messageId={messageId}
-      body={body}
-      voice={voice}
-      outboxStatus={outboxStatus}
-      isOwn={isOwn}
-      group={group}
-      bubbleBg={bubbleBg}
-      labelColor={labelColor}
-      reactions={reactions}
-      currentUserId={currentUserId}
-      ownReactionBg={ownReactionBg}
-      peerReactionBg={peerReactionBg}
-      onPressBadge={nativeMenu ? openTapback : onLongPressBubble}
-    />
-  );
-  const bubblePressableInner = (
-    <Pressable
-      onPress={onBubblePress}
-      onLongPress={nativeMenu ? () => openOverlay('menu') : onLongPressBubble}
-      delayLongPress={350}
-      accessible
-      // A plain message is text; a voice note plays, a failed / expired bubble acts on a tap.
-      accessibilityRole={onPress ? 'button' : 'text'}
-      accessibilityLabel={accessibilityLabel}
-      accessibilityActions={accessibilityActions}
-      onAccessibilityAction={onAccessibilityAction}
-      style={styles.bubblePressable}>
-      {bubbleContent}
-    </Pressable>
-  );
-  const bubblePressable = (
-    <View ref={bubbleRef} collapsable={false}>
-      {bubblePressableInner}
-    </View>
-  );
 
+  return {
+    /** A plain message is text; a voice note plays, a failed / expired bubble acts on a tap. */
+    isButton: onPress !== undefined,
+    onBubblePress,
+    onLongPress: nativeMenu ? () => openOverlay('menu') : onLongPressBubble,
+    onPressBadge: nativeMenu ? openTapback : onLongPressBubble,
+    onAccessibilityAction,
+  };
+}
+
+/** The bubble's row: grouping spacing, quote highlight, swipe to reply and the fade-in of a fresh copy. */
+function MessageBubbleRow({
+  group,
+  isOwn,
+  hasReactions,
+  highlighted,
+  maxWidth,
+  replyEnabled,
+  onSwipeReply,
+  fadeIn,
+  children,
+}: {
+  group: ChatBubbleGroupPosition | undefined;
+  isOwn: boolean;
+  hasReactions: boolean;
+  highlighted: boolean;
+  maxWidth: number;
+  replyEnabled: boolean;
+  onSwipeReply: () => void;
+  fadeIn: boolean;
+  children: ReactNode;
+}) {
+  const { colors } = useAppTheme();
+  const motionEnabled = useMotionEnabled();
+  const shape = chatBubbleShape(group, isOwn);
   return (
     <View
       style={[
@@ -1055,41 +843,215 @@ const MessageBubble = memo(function MessageBubble({
         highlighted ? { backgroundColor: colors.systemFill } : null,
       ]}>
       <SwipeToReply
-        enabled={actions.reply}
-        onReply={() => onReply(messageId)}
+        enabled={replyEnabled}
+        onReply={onSwipeReply}
         style={[styles.bubbleAnchor, isOwn ? styles.bubbleOwn : styles.bubbleIncoming, { maxWidth }]}>
       <Animated.View
         entering={
-          motionEnabled && isOptimistic ? FadeIn.duration(duration.fast) : undefined
+          motionEnabled && fadeIn ? FadeIn.duration(duration.fast) : undefined
         }
         style={[
           styles.bubbleAnchor,
           isOwn ? styles.bubbleOwn : styles.bubbleIncoming,
         ]}>
-        {hasQuote ? (
-          <MessageReplyHeader
-            author={quoteAuthor}
-            snippet={quoteText}
-            isVoice={quoteIsVoice}
-            isOwn={isOwn}
-            onPress={quoteMessageId && quoteInTimeline ? () => onShowQuotedMessage(quoteMessageId) : null}
-          />
-        ) : null}
-        {replyContext && replyTexts ? (
-          <NixReplyHeader
-            context={replyContext}
-            label={replyTexts.label}
-            isOwn={isOwn}
-            onPress={onShowRepliedNix}
-          />
-        ) : null}
-        {bubblePressable}
-        {edited && !expired ? <EditedMarker isOwn={isOwn} /> : null}
-        {savedBy ? <SavedMarker savedBy={savedBy} peerName={peerName} isOwn={isOwn} /> : null}
-        {receipt ? <MessageReceipt status={receipt} /> : null}
+        {children}
       </Animated.View>
       </SwipeToReply>
     </View>
+  );
+}
+
+/** Quoted message and quoted NiX above a reply. */
+function MessageBubbleQuotes({
+  quote,
+  quoteIsVoice,
+  quoteMessageId,
+  quoteInTimeline,
+  nixReply,
+  nixReplyLabel,
+  isOwn,
+  onShowQuotedMessage,
+  onShowRepliedNix,
+}: {
+  quote: BubbleQuote | null;
+  quoteIsVoice: boolean;
+  quoteMessageId: string | null;
+  quoteInTimeline: boolean;
+  nixReply: ChatNixReplyContext | null;
+  nixReplyLabel: string | null;
+  isOwn: boolean;
+  onShowQuotedMessage: (messageId: string) => void;
+  onShowRepliedNix: (nixId: string) => void;
+}) {
+  return (
+    <>
+      {quote ? (
+        <MessageReplyHeader
+          author={quote.author}
+          snippet={quote.text}
+          isVoice={quoteIsVoice}
+          isOwn={isOwn}
+          onPress={quoteMessageId && quoteInTimeline ? () => onShowQuotedMessage(quoteMessageId) : null}
+        />
+      ) : null}
+      {nixReply && nixReplyLabel ? (
+        <NixReplyHeader
+          context={nixReply}
+          label={nixReplyLabel}
+          isOwn={isOwn}
+          onPress={onShowRepliedNix}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** Edited / saved markers and the delivery receipt under a bubble. */
+function MessageBubbleMarkers({
+  showEdited,
+  savedBy,
+  peerName,
+  isOwn,
+  receipt,
+}: {
+  showEdited: boolean;
+  savedBy: 'me' | 'peer' | null;
+  peerName: string;
+  isOwn: boolean;
+  receipt: 'delivered' | 'opened' | null;
+}) {
+  return (
+    <>
+      {showEdited ? <EditedMarker isOwn={isOwn} /> : null}
+      {savedBy ? <SavedMarker savedBy={savedBy} peerName={peerName} isOwn={isOwn} /> : null}
+      {receipt ? <MessageReceipt status={receipt} /> : null}
+    </>
+  );
+}
+
+/**
+ * Memoized with primitive props and id-keyed stable handlers (PERF-10): a re-render of the
+ * screen (new data, picker focus elsewhere) skips every bubble whose own data did not change.
+ */
+const MessageBubble = memo(function MessageBubble(props: MessageBubbleProps) {
+  const {
+    messageId,
+    body,
+    isOwn,
+    outboxStatus,
+    reactions,
+    currentUserId,
+    group,
+    savedBy,
+    voiceDurationMs,
+    voiceWaveform,
+    actions,
+  } = props;
+  const { colors } = useAppTheme();
+  const { t } = useTranslation();
+  const capabilities = bubbleCapabilities(props);
+  const { expired } = capabilities;
+  const voicePhase = useVoicePhase(messageId, capabilities.isVoice);
+  const { bubbleBg, labelColor } = bubbleColors(colors, expired, isOwn);
+  const voice = useMemo<BubbleVoiceProps | null>(
+    () =>
+      voiceDurationMs === null
+        ? null
+        : { durationMs: voiceDurationMs, waveform: voiceWaveform ?? EMPTY_WAVEFORM },
+    [voiceDurationMs, voiceWaveform],
+  );
+
+  const nixReply = bubbleNixReplyContext({ ...props, expired });
+  const nixReplyLabels = nixReply ? nixReplyTexts(t, isOwn) : null;
+  const quote = bubbleQuote(t, { ...props, expired });
+  const accessibilityLabel = bubbleAccessibilityLabel(t, {
+    ...props,
+    expired,
+    nixReplyA11y: nixReplyLabels?.a11y ?? null,
+    quoteA11y: quote?.a11y ?? null,
+    statusText: outboxStatusText(outboxStatus),
+  });
+  // Everything the long-press bar offers, reachable with the VoiceOver rotor.
+  const accessibilityActions = bubbleAccessibilityActions(
+    t,
+    bubbleRotorFlags({
+      ...props,
+      capabilities,
+      playing: voicePhase === 'playing',
+      myEmoji: ownReactionEmoji(reactions, currentUserId),
+      nixReply,
+      hasQuote: quote !== null,
+    }),
+  );
+
+  const contentProps = {
+    messageId,
+    body,
+    voice,
+    outboxStatus,
+    isOwn,
+    group,
+    bubbleBg,
+    labelColor,
+    reactions,
+    currentUserId,
+    ownReactionBg: colors.accent,
+    peerReactionBg: colors.chatBubbleIncoming,
+  };
+  const bubbleRef = useRef<ViewInstance>(null);
+  const press = useMessageBubblePress(props, {
+    t,
+    bubbleRef,
+    capabilities,
+    nixReply,
+    // The copy that lifts above the blur on long press (its badge does nothing there).
+    preview: <MessageBubbleContent {...contentProps} onPressBadge={NOOP} />,
+    menuActions: capabilities.nativeMenu ? messageBubbleMenu(t, props, capabilities.copyable) : [],
+  });
+
+  return (
+    <MessageBubbleRow
+      group={group}
+      isOwn={isOwn}
+      hasReactions={reactions.length > 0}
+      highlighted={props.highlighted}
+      maxWidth={props.maxWidth}
+      replyEnabled={actions.reply}
+      onSwipeReply={() => props.onReply(messageId)}
+      fadeIn={props.isOptimistic}>
+      <MessageBubbleQuotes
+        quote={quote}
+        quoteIsVoice={props.quoteIsVoice}
+        quoteMessageId={props.quoteMessageId}
+        quoteInTimeline={props.quoteInTimeline}
+        nixReply={nixReply}
+        nixReplyLabel={nixReplyLabels?.label ?? null}
+        isOwn={isOwn}
+        onShowQuotedMessage={props.onShowQuotedMessage}
+        onShowRepliedNix={props.onShowRepliedNix}
+      />
+      <View ref={bubbleRef} collapsable={false}>
+        <Pressable
+          onPress={press.onBubblePress}
+          onLongPress={press.onLongPress}
+          delayLongPress={350}
+          accessible
+          accessibilityRole={press.isButton ? 'button' : 'text'}
+          accessibilityLabel={accessibilityLabel}
+          accessibilityActions={accessibilityActions}
+          onAccessibilityAction={press.onAccessibilityAction}
+          style={styles.bubblePressable}>
+          <MessageBubbleContent {...contentProps} onPressBadge={press.onPressBadge} />
+        </Pressable>
+      </View>
+      <MessageBubbleMarkers
+        showEdited={props.edited && !expired}
+        savedBy={savedBy}
+        peerName={props.peerName}
+        isOwn={isOwn}
+        receipt={props.receipt}
+      />
+    </MessageBubbleRow>
   );
 });
 
@@ -1634,6 +1596,62 @@ function SystemMessageItem({ message }: { message: OptimisticTextMessage }) {
   );
 }
 
+/** From this Dynamic Type scale (the accessibility sizes) the composer uses the short placeholder. */
+const COMPOSER_SHORT_PLACEHOLDER_FONT_SCALE = 1.5;
+
+/**
+ * At accessibility text sizes the full placeholder wrapped to three lines in the pill; the short
+ * form stays on one line (the input's label keeps the full wording for VoiceOver).
+ */
+function composerPlaceholder(t: ChatScreenViewModel['t'], pasteImporting: boolean, fontScale: number): string {
+  if (pasteImporting) return t('chat.pastePreparingImage');
+  return fontScale >= COMPOSER_SHORT_PLACEHOLDER_FONT_SCALE ? t('chat.typeMessageShort') : t('chat.typeMessage');
+}
+
+/** The reply / edit banner above the input. */
+function composerContextContent(
+  context: ComposerContextView | null,
+  t: ChatScreenViewModel['t'],
+): ComposerContextBarContent | null {
+  if (!context) return null;
+  return {
+    key: context.key,
+    icon: context.mode === 'edit' ? 'edit' : 'reply',
+    title: context.title,
+    snippet: context.snippet,
+    cancelLabel: context.mode === 'edit' ? t('chat.cancelEdit') : t('chat.cancelReply'),
+  };
+}
+
+/**
+ * Jak scroll-edge pod headerem: tylko miękki fade do systemBackground.
+ * BlurView tu zbierał kolor bąbelków (fioletowy „glow”) — nie jak u góry.
+ */
+function composerFadeBase(systemBackground: string): string {
+  return systemBackground.length >= 7 ? systemBackground.slice(0, 7) : systemBackground;
+}
+
+/** „123/1000” under the input near the limit; red at the limit. */
+function ComposerCounter({ length, t }: { length: number; t: ChatScreenViewModel['t'] }) {
+  const { colors } = useAppTheme();
+  const atLimit = length >= TEXT_MESSAGE_MAX_LENGTH;
+  return (
+    <View style={styles.footerRow}>
+      <Text
+        style={[
+          styles.footerCounter,
+          { color: atLimit ? colors.destructive : colors.secondaryLabel },
+        ]}
+        accessibilityLabel={t('chat.characterCountA11y', {
+          count: length,
+          limit: TEXT_MESSAGE_MAX_LENGTH,
+        })}>
+        {`${length}/${TEXT_MESSAGE_MAX_LENGTH}`}
+      </Text>
+    </View>
+  );
+}
+
 /**
  * Overlay nad FlashList — `GlassView` sampluje bąbelki pod spodem.
  * Layout stały (paddingBottom = safe-area); nad klawiaturę unosi go tylko `translateY` na wątku UI
@@ -1643,9 +1661,6 @@ function SystemMessageItem({ message }: { message: OptimisticTextMessage }) {
  * Owns the draft text (PERF-10): a keystroke re-renders only this component, never the screen,
  * the header or the list cells.
  */
-/** From this Dynamic Type scale (the accessibility sizes) the composer uses the short placeholder. */
-const COMPOSER_SHORT_PLACEHOLDER_FONT_SCALE = 1.5;
-
 const ChatComposer = memo(function ChatComposer({
   t,
   keyboardHeight,
@@ -1751,26 +1766,14 @@ const ChatComposer = memo(function ChatComposer({
   }));
 
   const fallbackFill = { backgroundColor: colors.secondarySystemFill };
-  /**
-   * Jak scroll-edge pod headerem: tylko miękki fade do systemBackground.
-   * BlurView tu zbierał kolor bąbelków (fioletowy „glow”) — nie jak u góry.
-   */
-  const bg = colors.systemBackground.length >= 7 ? colors.systemBackground.slice(0, 7) : colors.systemBackground;
+  const bg = composerFadeBase(colors.systemBackground);
 
   const inputField = (
     <TextInput
       key={inputKey}
       ref={inputRef}
       defaultValue={text}
-      // At accessibility text sizes the full placeholder wrapped to three lines in the pill; the
-      // short form stays on one line (the label below keeps the full wording for VoiceOver).
-      placeholder={
-        pasteImporting
-          ? t('chat.pastePreparingImage')
-          : fontScale >= COMPOSER_SHORT_PLACEHOLDER_FONT_SCALE
-            ? t('chat.typeMessageShort')
-            : t('chat.typeMessage')
-      }
+      placeholder={composerPlaceholder(t, pasteImporting, fontScale)}
       placeholderTextColor={colors.secondaryLabel}
       onChangeText={changeText}
       onBlur={onDraftBlur}
@@ -1898,17 +1901,7 @@ const ChatComposer = memo(function ChatComposer({
 
       <ComposerContextPresence
         style={styles.composerContextRow}
-        content={
-          context
-            ? {
-                key: context.key,
-                icon: context.mode === 'edit' ? 'edit' : 'reply',
-                title: context.title,
-                snippet: context.snippet,
-                cancelLabel: context.mode === 'edit' ? t('chat.cancelEdit') : t('chat.cancelReply'),
-              }
-            : null
-        }
+        content={composerContextContent(context, t)}
         onCancel={cancelContext}
       />
 
@@ -1920,21 +1913,7 @@ const ChatComposer = memo(function ChatComposer({
         renderRow(null)
       )}
 
-      {showCounter ? (
-        <View style={styles.footerRow}>
-          <Text
-            style={[
-              styles.footerCounter,
-              { color: atLimit ? colors.destructive : colors.secondaryLabel },
-            ]}
-            accessibilityLabel={t('chat.characterCountA11y', {
-              count: text.length,
-              limit: TEXT_MESSAGE_MAX_LENGTH,
-            })}>
-            {`${text.length}/${TEXT_MESSAGE_MAX_LENGTH}`}
-          </Text>
-        </View>
-      ) : null}
+      {showCounter ? <ComposerCounter length={text.length} t={t} /> : null}
     </Animated.View>
   );
 });
@@ -2622,61 +2601,11 @@ function composerContextView(
 
 const EMPTY_ACTIONS: ChatMessageActions = { reply: false, edit: false, unsend: false, forward: false };
 
-export function ChatScreenSurface({ vm }: ChatScreenSurfaceProps) {
-  const { colors } = useAppTheme();
-  const { top, bottomContentInset } = useScreenInsets('stackHeader');
-  const { width: windowWidth } = useWindowDimensions();
-  const bubbleMaxWidth = Math.round(windowWidth * BUBBLE_MAX_WIDTH_RATIO);
-  const timeline = useChatTimeline(vm);
-  const isEmpty = timeline.length === 0;
-  const receiptMessageId = useMemo(
-    () => lastOwnServerTextId(timeline, vm.currentUserId),
-    [timeline, vm.currentUserId]
-  );
-  const listRef = useRef<FlashListRef<ChatTimelineEntry>>(null);
-  const restingPad = Math.max(bottomContentInset, 10);
-  const listTopInset = top + STACK_NAV_BAR_HEIGHT + 8;
-  // One-line composer; a taller draft adds its overflow as a UI-thread inset (ChatListScrollView).
-  const listBottomInset = COMPOSER_BASE_CONTENT_HEIGHT + restingPad + COMPOSER_EDGE_FADE_EXTRA;
-  const keyboard = useAnimatedKeyboard();
-  const composerHeight = useSharedValue(COMPOSER_BASE_CONTENT_HEIGHT + restingPad);
-  const [scrolledUp, setScrolledUp] = useState(false);
-  const keyboardSync = useChatKeyboardSync(keyboard, restingPad, !isEmpty, composerHeight, setScrolledUp);
-  const newWhileScrolledUp = useNewIncomingWhileScrolledUp(timeline, vm.currentUserId, scrolledUp);
-  const motionEnabled = useMotionEnabled();
-  const scrollToNewest = useCallback(() => {
-    listRef.current?.scrollToEnd({ animated: motionEnabled });
-  }, [motionEnabled]);
-
-  // Loading / empty placeholders stay centred in the space above the keyboard.
-  const placeholderStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -Math.round(Math.max(0, keyboard.height.get())) / 2 }],
-  }));
-
-  useFollowOwnNewItems(listRef, timeline, vm.currentUserId);
-
-  const {
-    onReportMessage,
-    onReactToMessage,
-    onRemoveReaction,
-    onCopyMessage,
-    onSetSaved,
-    onUploadAction,
-    onRetryText,
-    onDeleteOutbox,
-    onCancelSending,
-    onOpenNix,
-    onReportNix,
-    onOpenUploadActions,
-    onRetryUpload,
-    onReply,
-    onEdit,
-    onUnsend,
-    onForward,
-    messageActionsFor,
-  } = useChatTimelineHandlers(vm);
-  const onCancelContext = useStableHandler(() => vm.handleCancelComposerContext());
-  const rootRef = useRef<ViewInstance>(null);
+/**
+ * The long-press / double-tap overlay: the bubble's window frame converted to the screen root's
+ * coordinates, and the message and own reaction it acts on.
+ */
+function useMessageOverlay(vm: ChatScreenViewModel, rootRef: RefObject<ViewInstance | null>) {
   const [overlay, setOverlay] = useState<MessageOverlayRequest | null>(null);
   const onOpenOverlay = useStableHandler(({ messageId, isOwn, frame, ...request }: BubbleOverlayRequest) => {
     rootRef.current?.measureInWindow((rootX, rootY, rootWidth, rootHeight) => {
@@ -2703,14 +2632,22 @@ export function ChatScreenSurface({ vm }: ChatScreenSurfaceProps) {
         (reaction) => reaction.user_id === vm.currentUserId,
       )?.emoji ?? null
     : null;
+  return { overlay, overlayMessage, overlayEmoji, onOpenOverlay, closeOverlay: () => setOverlay(null) };
+}
+
+/** Stable composer handlers (PERF-10): typing never re-renders the screen through new callbacks. */
+function useChatComposerHandlers(vm: ChatScreenViewModel) {
   const onSend = useStableHandler((body: string) => vm.handleSend(body));
   const onPaste = useStableHandler((payload: ChatPastePayload) => vm.handlePaste(payload));
   const onDraftChange = useStableHandler((text: string) => vm.onComposerInput(text));
   const onDraftBlur = useStableHandler(() => vm.onComposerStop());
   const onOpenCamera = useStableHandler(() => vm.handleOpenCamera());
   const onSendVoice = useStableHandler((recording: VoiceRecordingResult) => vm.handleSendVoice(recording));
+  return { onSend, onPaste, onDraftChange, onDraftBlur, onOpenCamera, onSendVoice };
+}
 
-  // One voice player for the chat; bubbles read their own state from its store.
+/** One voice player for the chat; bubbles read their own state from its store. */
+function useChatVoicePlayer(vm: ChatScreenViewModel) {
   const voicePlayer = useChatVoicePlayback({
     onError: () => notifyError(vm.t('chat.voicePlayFailure')),
   });
@@ -2732,7 +2669,55 @@ export function ChatScreenSurface({ vm }: ChatScreenSurfaceProps) {
     }),
     [voiceStore, voiceToggle],
   );
+  return { voicePlaybackContext, onToggleVoice, pauseVoice };
+}
 
+/** The reply / edit banner makes the composer taller: keep the newest message above it. */
+function useKeepNewestAboveComposerContext(
+  composerContextKey: string | null,
+  scrolledUp: boolean,
+  motionEnabled: boolean,
+  listRef: RefObject<FlashListRef<ChatTimelineEntry> | null>,
+) {
+  useEffect(() => {
+    if (!composerContextKey || scrolledUp) return;
+    const frame = requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: motionEnabled }));
+    return () => cancelAnimationFrame(frame);
+  }, [composerContextKey, listRef, motionEnabled, scrolledUp]);
+}
+
+type TimelineItemRendererParams = {
+  vm: ChatScreenViewModel;
+  handlers: ReturnType<typeof useChatTimelineHandlers>;
+  bubbleMaxWidth: number;
+  receiptMessageId: string | null;
+  peerName: string;
+  highlightedNixId: string | null;
+  nixesById: ReadonlyMap<string, ChatNixEvent>;
+  onShowRepliedNix: (nixId: string) => void;
+  highlightedMessageId: string | null;
+  loadedMessageIds: ReadonlySet<string>;
+  onShowQuotedMessage: (messageId: string) => void;
+  onOpenOverlay: (request: BubbleOverlayRequest) => void;
+  onToggleVoice: (messageId: string) => void;
+};
+
+/** FlashList `renderItem` of the timeline: separators, NiX chips, uploads, system and text messages. */
+function useTimelineItemRenderer({
+  vm,
+  handlers,
+  bubbleMaxWidth,
+  receiptMessageId,
+  peerName,
+  highlightedNixId,
+  nixesById,
+  onShowRepliedNix,
+  highlightedMessageId,
+  loadedMessageIds,
+  onShowQuotedMessage,
+  onOpenOverlay,
+  onToggleVoice,
+}: TimelineItemRendererParams) {
   const {
     t,
     locale,
@@ -2744,29 +2729,28 @@ export function ChatScreenSurface({ vm }: ChatScreenSurfaceProps) {
     nixReactionsById,
     busyUploadActions,
   } = vm;
-  const peerName = chatPeerName(vm);
+  const {
+    onReportMessage,
+    onReactToMessage,
+    onRemoveReaction,
+    onCopyMessage,
+    onSetSaved,
+    onUploadAction,
+    onRetryText,
+    onDeleteOutbox,
+    onCancelSending,
+    onOpenNix,
+    onReportNix,
+    onOpenUploadActions,
+    onRetryUpload,
+    onReply,
+    onEdit,
+    onUnsend,
+    onForward,
+    messageActionsFor,
+  } = handlers;
   const youLabel = t('chat.a11yYou');
-  const { highlightedNixId, nixesById, onShowRepliedNix } = useRepliedNixJump(
-    vm.nixes,
-    timeline,
-    listRef,
-    motionEnabled
-  );
-  const { highlightedMessageId, loadedMessageIds, onShowQuotedMessage } = useQuotedMessageJump(
-    timeline,
-    listRef,
-    motionEnabled
-  );
-  const composerContext = composerContextView(vm.composerContext, t, peerName);
-  // The reply / edit banner makes the composer taller: keep the newest message above it.
-  const composerContextKey = composerContext?.key ?? null;
-  useEffect(() => {
-    if (!composerContextKey || scrolledUp) return;
-    const frame = requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: motionEnabled }));
-    return () => cancelAnimationFrame(frame);
-  }, [composerContextKey, motionEnabled, scrolledUp]);
-
-  const renderTimelineItem = useCallback(({ item }: { item: ChatTimelineEntry }) => {
+  return useCallback(({ item }: { item: ChatTimelineEntry }) => {
     if (item.type === 'separator') {
       return <DateSeparator label={item.label} />;
     }
@@ -2916,6 +2900,78 @@ export function ChatScreenSurface({ vm }: ChatScreenSurfaceProps) {
     t,
     youLabel,
   ]);
+}
+
+export function ChatScreenSurface({ vm }: ChatScreenSurfaceProps) {
+  const { colors } = useAppTheme();
+  const { top, bottomContentInset } = useScreenInsets('stackHeader');
+  const { width: windowWidth } = useWindowDimensions();
+  const bubbleMaxWidth = Math.round(windowWidth * BUBBLE_MAX_WIDTH_RATIO);
+  const timeline = useChatTimeline(vm);
+  const isEmpty = timeline.length === 0;
+  const receiptMessageId = useMemo(
+    () => lastOwnServerTextId(timeline, vm.currentUserId),
+    [timeline, vm.currentUserId]
+  );
+  const listRef = useRef<FlashListRef<ChatTimelineEntry>>(null);
+  const restingPad = Math.max(bottomContentInset, 10);
+  const listTopInset = top + STACK_NAV_BAR_HEIGHT + 8;
+  // One-line composer; a taller draft adds its overflow as a UI-thread inset (ChatListScrollView).
+  const listBottomInset = COMPOSER_BASE_CONTENT_HEIGHT + restingPad + COMPOSER_EDGE_FADE_EXTRA;
+  const keyboard = useAnimatedKeyboard();
+  const composerHeight = useSharedValue(COMPOSER_BASE_CONTENT_HEIGHT + restingPad);
+  const [scrolledUp, setScrolledUp] = useState(false);
+  const keyboardSync = useChatKeyboardSync(keyboard, restingPad, !isEmpty, composerHeight, setScrolledUp);
+  const newWhileScrolledUp = useNewIncomingWhileScrolledUp(timeline, vm.currentUserId, scrolledUp);
+  const motionEnabled = useMotionEnabled();
+  const scrollToNewest = useCallback(() => {
+    listRef.current?.scrollToEnd({ animated: motionEnabled });
+  }, [motionEnabled]);
+
+  // Loading / empty placeholders stay centred in the space above the keyboard.
+  const placeholderStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -Math.round(Math.max(0, keyboard.height.get())) / 2 }],
+  }));
+
+  useFollowOwnNewItems(listRef, timeline, vm.currentUserId);
+
+  const timelineHandlers = useChatTimelineHandlers(vm);
+  const onCancelContext = useStableHandler(() => vm.handleCancelComposerContext());
+  const rootRef = useRef<ViewInstance>(null);
+  const { overlay, overlayMessage, overlayEmoji, onOpenOverlay, closeOverlay } = useMessageOverlay(vm, rootRef);
+  const composerHandlers = useChatComposerHandlers(vm);
+  const { voicePlaybackContext, onToggleVoice, pauseVoice } = useChatVoicePlayer(vm);
+
+  const peerName = chatPeerName(vm);
+  const { highlightedNixId, nixesById, onShowRepliedNix } = useRepliedNixJump(
+    vm.nixes,
+    timeline,
+    listRef,
+    motionEnabled
+  );
+  const { highlightedMessageId, loadedMessageIds, onShowQuotedMessage } = useQuotedMessageJump(
+    timeline,
+    listRef,
+    motionEnabled
+  );
+  const composerContext = composerContextView(vm.composerContext, vm.t, peerName);
+  useKeepNewestAboveComposerContext(composerContext?.key ?? null, scrolledUp, motionEnabled, listRef);
+
+  const renderTimelineItem = useTimelineItemRenderer({
+    vm,
+    handlers: timelineHandlers,
+    bubbleMaxWidth,
+    receiptMessageId,
+    peerName,
+    highlightedNixId,
+    nixesById,
+    onShowRepliedNix,
+    highlightedMessageId,
+    loadedMessageIds,
+    onShowQuotedMessage,
+    onOpenOverlay,
+    onToggleVoice,
+  });
 
   return (
     <ChatVoicePlaybackContext value={voicePlaybackContext}>
@@ -2970,15 +3026,15 @@ export function ChatScreenSurface({ vm }: ChatScreenSurfaceProps) {
           restingPad={restingPad}
           pasteInputEnabled={vm.pasteInputEnabled}
           pasteImporting={vm.pasteImporting}
-          onPaste={onPaste}
-          onSend={onSend}
+          onPaste={composerHandlers.onPaste}
+          onSend={composerHandlers.onSend}
           composerHeight={composerHeight}
-          onDraftChange={onDraftChange}
-          onDraftBlur={onDraftBlur}
-          onOpenCamera={onOpenCamera}
+          onDraftChange={composerHandlers.onDraftChange}
+          onDraftBlur={composerHandlers.onDraftBlur}
+          onOpenCamera={composerHandlers.onOpenCamera}
           voiceEnabled={vm.voiceMessagesSupported}
           voiceAvailable={vm.canRecordVoice}
-          onSendVoice={onSendVoice}
+          onSendVoice={composerHandlers.onSendVoice}
           onVoiceRecordingStart={pauseVoice}
           context={composerContext}
           onCancelContext={onCancelContext}
@@ -3002,7 +3058,7 @@ export function ChatScreenSurface({ vm }: ChatScreenSurfaceProps) {
             // Same emoji again = take it back (handled in the view model); the overlay closes itself.
             void vm.handleSetReaction(overlayMessage, emoji);
           }}
-          onDismiss={() => setOverlay(null)}
+          onDismiss={closeOverlay}
         />
       ) : null}
     </View>
