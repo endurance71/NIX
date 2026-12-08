@@ -10,6 +10,7 @@ TARGET=/srv/nix-site
 
 npm run -s check:site
 npm run -s check:legal-pages
+npm run -s check:llms
 
 COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C web/site --exclude '.DS_Store' -czf - . |
   ssh -o BatchMode=yes "$HOST" "set -e; mkdir -p $TARGET; find $TARGET -mindepth 1 -delete; tar --no-same-owner -C $TARGET -xzf -; find $TARGET -type f | wc -l"

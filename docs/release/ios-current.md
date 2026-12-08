@@ -4,7 +4,71 @@
 > Dated sprint plans and audit snapshots are historical evidence and must link
 > here instead of presenting their old binary state as current.
 
-## App Review candidate — 1.0.13 (16), 2026-10-15
+## Released — 1.0.13 (17), 2026-12-08
+
+**Approved by App Review and released 2026-12-08.** The submission `8db797c3…` is COMPLETE, and the version was
+PENDING_DEVELOPER_RELEASE because its release type is MANUAL. At the owner's request it was released through the ASC
+API (`appStoreVersionReleaseRequests`), after a check that the version was 1.0.13 in PENDING_DEVELOPER_RELEASE. The
+version is now **READY_FOR_SALE / READY_FOR_DISTRIBUTION** in 174 countries and regions; China mainland is not among
+them (see below). The App Review freeze is over, but an OTA to `production` still goes to every user, so publish one
+only after the owner confirms. Next release: branch `expo-58` as 1.1.0, built with a local Xcode Archive.
+
+**Rejected 2026-11-24, Guideline 2.1(a) — Information Needed** (build 17, iPad Air 11-inch (M3)): Apple could not
+access the app and asked for demo accounts with pre-populated content. The reviewer signed in to demo account A at
+05:36 UTC, so the login worked. The accounts were broken instead: on 2026-10-15 account A had blocked account B (an
+earlier reviewer tested Block), and `block_user` also deletes the friendship. A had no friends and the pair had no
+messages or NiXes, while the Notes said "already connected, do not send a new friend request".
+
+Fix (production data only, no new binary):
+
+- One SQL transaction: removed the `user_blocks` row A→B, inserted one `accepted` friendship, inserted 6 saved
+  `text_messages` in both directions (`saved_at` set, `expires_at` = 9999-12-31, so they do not expire), and deleted
+  the push jobs these inserts created, so no push reached the demo devices. RLS checks as each user: both can send,
+  B sees 1 friendship and 6 messages.
+- From a Release simulator build signed in as A: sent a photo and a 5 s video to B through the gallery. Both uploads
+  are `completed`, moderation `approved` (max severity 0), and the NiXes wait unviewed on B.
+- Both demo logins were checked in the app with the credentials from ASC. B's inbox shows the new NiX and 5 unread
+  items. A is a private account, so a re-invite after a Block must go from A to B.
+- App Review Notes updated via the ASC API: the two "do not send a new friend request" lines were replaced with what
+  the pair contains, that NiXes disappear after viewing, and how to undo a Block (3973/4000 characters). Sign-In
+  Information was not changed.
+- The ASC API returned 403 `REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED` until the owner accepted the new agreement in
+  ASC → Business.
+
+**China mainland removed from availability (owner's decision, 174 regions):** "Update Review" was refused because
+China mainland now requires a Security Assessment and an AI-generated content declaration in App Compliance. Nothing
+was declared. Restoring China needs both first.
+
+**Resubmitted 2026-11-24 11:03 (CET), build 17:** reply
+[apple-review-reply-2026-11-24.en.md](apple-review-reply-2026-11-24.en.md), then Update Review and Resubmit to App
+Review. The version and the submission are **WAITING_FOR_REVIEW**. Before every resubmission, check that the demo
+pair is not blocked, is still friends and has content. Until App Review decides, publish an OTA to `production` only
+for a critical fix.
+
+**Rejected 2026-11-11, Guideline 5.1.1(iv)** (build 16, iPhone 17 Pro Max, iOS 27.0.1): the welcome step "Camera and
+microphone" asked with "Allow Access" and offered "Not Now", and after "Don't Allow" the camera tab showed a full-screen
+"Open Settings" button. Apple attached two screenshots of exactly these screens.
+
+Fix `f7e5c13` (`fix/permission-priming`, from `main` at `ca9b1e4`): every screen shown before a system prompt has one
+"Continue" button that always leads to the prompt; no "Not Now" on the welcome camera and notification steps; after a
+denial the camera tab and QR scanner only explain where access can be turned on, with no Settings button; the
+notification rationale alert has only "Continue", and the Settings alert appears only when notifications were already
+off in iOS. Settings links stay only in alerts the user triggers by using a blocked feature (microphone, voice message,
+avatar, save to Photos).
+
+Version bump `8e27174`. Local Release Archive `~/.nix-ops/release-1.0.13-17/` (ARCHIVE SUCCEEDED; 4 extensions, same as
+build 16; only the `processing` background mode), uploaded with `xcodebuild -exportArchive` and the API key. Build id
+`a169e280-bd97-4cf1-9ccd-64a666be16a2`: VALID, selected for version 1.0.13. Checks: typecheck, lint, 1159 tests, Knip,
+`check:ios-config`, `check:release-env`. Signed Release simulator build on a fresh iPhone 17 Pro Max (iOS 27, light and
+dark): welcome notification and camera steps show only "Continue", the system prompts follow, "Don't Allow" moves on
+without any Settings prompt, and the denied camera tab shows text only.
+
+**Resubmitted 2026-11-11 11:50 (CET), build 17:** reply
+[apple-review-reply-2026-11-11.en.md](apple-review-reply-2026-11-11.en.md), then Update Review and Resubmit to App
+Review. The version and the submission are **WAITING_FOR_REVIEW**. Until App Review decides, publish an OTA to
+`production` only for a critical fix. Branch `expo-58` still needs this fix before 1.1.0.
+
+## Previous candidate — 1.0.13 (16), 2026-10-15
 
 Same code as build 15 plus OTA 49 (`main` at `1359eab`), with the JS embedded so App Review sees it on the first
 launch. Version bump `faf3ddd`. Local Release Archive: `~/.nix-ops/release-1.0.13-16/` (ARCHIVE SUCCEEDED; 4
@@ -21,6 +85,22 @@ stays black for ~6 s before showing (separate task).
 **Submitted 2026-10-15 14:45 (CEST):** the reply was sent on submission `8db797c3…`, then Update Review and Resubmit
 to App Review. The version and the submission are **WAITING_FOR_REVIEW** with build 16. Until App Review decides, publish
 an OTA to `production` only for a critical fix, because the reviewer's app downloads it too.
+
+**Rejected 2026-10-29, Guideline 2.1(a):** "app quit unexpectedly upon launch" on an iPhone 17 Pro Max, iOS 27.0.1,
+internet active. Apple attached no crash log. Not reproduced on 2026-10-30:
+
+- TestFlight build 16 (App Store signed) on an iPhone 16 Pro Max, iOS 27.0.1, after sign-out and delete: launches to
+  sign-in, demo login, camera and messaging work.
+- Ad Hoc export of the same archive on the same iPhone: launches; no NiX crash logs on the device.
+- Release simulator build of `faf3ddd` on a fresh iPhone 17 Pro Max simulator, iOS 27, en-US: launches to sign-in.
+- ASC TestFlight metrics for build 16: 3 installs, 178 sessions, 0 crashes. Xcode Organizer: no crash reports.
+- Ruled out: no OTA after OTA 49; App ID capabilities match the entitlements; no IPv4 literals in the source and ATS
+  allows no arbitrary loads. NAT64 (IPv6-only) was not tested on a device.
+
+**Resubmitted 2026-10-30 09:50 (CET), same build 16:** the reply
+[apple-review-reply-2026-10-30.en.md](apple-review-reply-2026-10-30.en.md) asks Apple for the `.ips` crash log, then
+Update Review and Resubmit to App Review. The version and the submission are **WAITING_FOR_REVIEW** again; the OTA
+freeze above still applies. If Apple rejects again, start from the crash log they attach.
 
 ## Previous candidate — 1.0.13 (15), 2026-10-11
 

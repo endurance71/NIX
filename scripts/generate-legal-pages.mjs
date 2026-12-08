@@ -40,6 +40,8 @@ function page(locale, kind, sections, meta = '') {
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="index,follow" />
     <title>${text[kind]} · NiX Now Chat</title>
+    <link rel="canonical" href="https://nix.shipapp.pl${pathFor(kind, locale)}" />
+    <link rel="alternate" type="text/markdown" href="https://nix.shipapp.pl${pathFor(kind, locale)}index.html.md" />
     <link rel="stylesheet" href="/legal.css?v=__LEGAL_CSS__" />
   </head>
   <body>
