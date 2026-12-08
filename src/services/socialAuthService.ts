@@ -2,7 +2,7 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import { supabase } from '../lib/supabase';
 import { saveAppleIdForCurrentUser } from './profileService';
-import { recordCurrentLegalAcceptance } from './authService';
+import { recordCurrentLegalAcceptance, signOut } from './authService';
 
 const NOT_CONFIGURED = 'SOCIAL_AUTH_NOT_CONFIGURED' as const;
 
@@ -149,7 +149,7 @@ export async function reauthenticateAppleSession(expectedUserId: string) {
     });
     if (error) return { error };
     if (data.user?.id !== expectedUserId) {
-      await supabase.auth.signOut();
+      await signOut();
       return { error: authError('APPLE_REAUTH_ACCOUNT_MISMATCH').error };
     }
     return { error: null };

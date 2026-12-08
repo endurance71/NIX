@@ -5,6 +5,7 @@ import CoreMedia
 import CoreText
 import CoreVideo
 import ExpoModulesCore
+import ImageIO
 import PencilKit
 import UIKit
 
@@ -64,6 +65,36 @@ public class NixMediaOverlayModule: Module {
     // The bake draws the `variant: "bar"` caption strip. JS offers the bar only when this is true,
     // so an OTA bundle on an older binary never previews a bar that would bake as a sticker.
     Constant("supportsCaptionBar") { true }
+    // stripVideoSharingMetadataAsync exists. Missing on older binaries (JS may arrive by OTA first).
+    Constant("supportsSharingMetadataStrip") { true }
+
+    // Removes the GPS block from a photo without re-encoding it. Resolves the new file URI, or nil
+    // when the photo had no location.
+    AsyncFunction("stripImageLocationAsync") { (sourcePath: String, targetPath: String) -> String? in
+      try Self.stripImageLocation(
+        sourcePath: Self.stripFileScheme(sourcePath),
+        targetPath: Self.stripFileScheme(targetPath)
+      )
+    }
+
+    // Removes location and other identifying metadata from a video without re-encoding.
+    // Resolves the new file URI, or nil when the source had nothing to remove.
+    AsyncFunction("stripVideoSharingMetadataAsync") {
+      (sourcePath: String, targetPath: String, promise: Promise) in
+      DispatchQueue.global(qos: .userInitiated).async {
+        Self.stripSharingMetadata(
+          sourcePath: Self.stripFileScheme(sourcePath),
+          targetPath: Self.stripFileScheme(targetPath)
+        ) { result in
+          switch result {
+          case .success(let uri):
+            promise.resolve(uri)
+          case .failure(let error):
+            promise.reject("ERR_STRIP_METADATA", error.localizedDescription)
+          }
+        }
+      }
+    }
 
     View(NixDrawingCanvasView.self) {
       Events("onUndoStateChange")
@@ -247,6 +278,15 @@ public class NixMediaOverlayModule: Module {
 
   private static let activeVideoBakes = VideoBakeRegistry()
 
+  /// Scale of the screen NiX runs on. `UIScreen.main` is deprecated under the scene life cycle, and
+  /// the bakes run off the main thread, so the scale is read from the window scene once, on main.
+  private static let displayScale: CGFloat = {
+    let read = {
+      UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen.scale }.max() ?? 3
+    }
+    return Thread.isMainThread ? read() : DispatchQueue.main.sync(execute: read)
+  }()
+
   private static func bakeCancelledException() -> Exception {
     Exception(
       name: "BakeCancelled",
@@ -394,6 +434,129 @@ public class NixMediaOverlayModule: Module {
       }
       return UIColor(red: r, green: g, blue: b, alpha: a)
     }
+  }
+
+  // MARK: - Sharing-safe metadata
+
+  /// Source metadata a sent file may keep. `forSharing()` drops location and other
+  /// user-identifying items (the privacy policy says NiX does not process location data);
+  /// technical items such as orientation live in the track transform, not here.
+  static func sharingSafeMetadata(of asset: AVAsset) -> [AVMetadataItem] {
+    var items = asset.metadata
+    for format in asset.availableMetadataFormats {
+      items.append(contentsOf: asset.metadata(forFormat: format))
+    }
+    return AVMetadataItem.metadataItems(from: items, filteredBy: AVMetadataItemFilter.forSharing())
+  }
+
+  /// True when the file carries a recording location (QuickTime ISO 6709 `©xyz`, the
+  /// `location.*` keys or the common location item). `forSharing()` would also drop harmless
+  /// items such as the encoder name, so it cannot decide this on its own.
+  static func hasLocationMetadata(_ asset: AVAsset) -> Bool {
+    var items = asset.metadata
+    for format in asset.availableMetadataFormats {
+      items.append(contentsOf: asset.metadata(forFormat: format))
+    }
+    return items.contains { item in
+      guard let identifier = item.identifier?.rawValue.lowercased() else { return false }
+      return identifier.contains("location") || identifier.contains("%a9xyz")
+    }
+  }
+
+  /// Rewrites the container without re-encoding, keeping only sharing-safe metadata.
+  /// Resolves nil when the source has nothing to remove, so JS keeps the original file.
+  private static func stripSharingMetadata(
+    sourcePath: String,
+    targetPath: String,
+    completion: @escaping (Result<String?, Error>) -> Void
+  ) {
+    let asset = AVURLAsset(url: URL(fileURLWithPath: sourcePath))
+    guard hasLocationMetadata(asset) else {
+      completion(.success(nil))
+      return
+    }
+    let targetUrl = URL(fileURLWithPath: targetPath)
+    try? FileManager.default.removeItem(at: targetUrl)
+    try? FileManager.default.createDirectory(
+      at: targetUrl.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    guard let exportSession = AVAssetExportSession(
+      asset: asset,
+      presetName: AVAssetExportPresetPassthrough
+    ) else {
+      completion(.failure(NSError(domain: "NixMediaOverlay", code: 6, userInfo: [
+        NSLocalizedDescriptionKey: "Could not create export session",
+      ])))
+      return
+    }
+    exportSession.outputURL = targetUrl
+    exportSession.outputFileType = .mp4
+    exportSession.shouldOptimizeForNetworkUse = true
+    exportSession.metadata = sharingSafeMetadata(of: asset)
+    exportSession.exportAsynchronously {
+      switch exportSession.status {
+      case .completed:
+        completion(.success(fileUri(targetPath)))
+      default:
+        completion(.failure(exportSession.error ?? NSError(
+          domain: "NixMediaOverlay",
+          code: 7,
+          userInfo: [NSLocalizedDescriptionKey: "Metadata strip export failed"]
+        )))
+      }
+    }
+  }
+
+  /// Copies an image without its GPS block and without re-encoding the pixels.
+  /// Resolves nil when the image has no location, so JS keeps the original file.
+  private static func stripImageLocation(sourcePath: String, targetPath: String) throws -> String? {
+    let sourceUrl = URL(fileURLWithPath: sourcePath) as CFURL
+    guard let source = CGImageSourceCreateWithURL(sourceUrl, nil),
+          let type = CGImageSourceGetType(source) else {
+      throw NSError(domain: "NixMediaOverlay", code: 8, userInfo: [
+        NSLocalizedDescriptionKey: "Could not read image",
+      ])
+    }
+    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+    guard properties?[kCGImagePropertyGPSDictionary] != nil else { return nil }
+
+    let targetUrl = URL(fileURLWithPath: targetPath)
+    try? FileManager.default.removeItem(at: targetUrl)
+    try? FileManager.default.createDirectory(
+      at: targetUrl.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+    guard let destination = CGImageDestinationCreateWithURL(
+      targetUrl as CFURL, type, CGImageSourceGetCount(source), nil
+    ) else {
+      throw NSError(domain: "NixMediaOverlay", code: 9, userInfo: [
+        NSLocalizedDescriptionKey: "Could not create image destination",
+      ])
+    }
+    // `ExcludeGPS` alone leaves the GPS block in a HEIC copy, so the GPS tags are also removed
+    // from an explicit metadata tree that replaces the source's (no merge). Pixels are copied.
+    var options: [CFString: Any] = [kCGImageMetadataShouldExcludeGPS: true]
+    if let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
+       let withoutGps = CGImageMetadataCreateMutableCopy(metadata) {
+      CGImageMetadataEnumerateTagsUsingBlock(
+        metadata, nil, [kCGImageMetadataEnumerateRecursively: true] as CFDictionary
+      ) { path, tag in
+        if let name = CGImageMetadataTagCopyName(tag) as String?, name.hasPrefix("GPS") {
+          CGImageMetadataRemoveTagWithPath(withoutGps, nil, path)
+        }
+        return true
+      }
+      options[kCGImageDestinationMetadata] = withoutGps
+      options[kCGImageDestinationMergeMetadata] = false
+    }
+    var error: Unmanaged<CFError>?
+    guard CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, &error) else {
+      throw error?.takeRetainedValue() ?? NSError(domain: "NixMediaOverlay", code: 10, userInfo: [
+        NSLocalizedDescriptionKey: "Could not copy image without location",
+      ])
+    }
+    return fileUri(targetPath)
   }
 
   private static func stripFileScheme(_ path: String) -> String {
@@ -943,7 +1106,7 @@ public class NixMediaOverlayModule: Module {
       let textLayer = CATextLayer()
       textLayer.string = layout.attributed
       textLayer.alignmentMode = style.caAlign
-      textLayer.contentsScale = UIScreen.main.scale
+      textLayer.contentsScale = Self.displayScale
       textLayer.isWrapped = true
       textLayer.foregroundColor = style.textColor.cgColor
       textLayer.frame = CGRect(
@@ -991,7 +1154,7 @@ public class NixMediaOverlayModule: Module {
       let textLayer = CATextLayer()
       textLayer.string = attributed
       textLayer.alignmentMode = style.caAlign
-      textLayer.contentsScale = UIScreen.main.scale
+      textLayer.contentsScale = Self.displayScale
       textLayer.isWrapped = true
       textLayer.foregroundColor = style.textColor.cgColor
       textLayer.frame = CGRect(
@@ -1038,6 +1201,7 @@ public class NixMediaOverlayModule: Module {
     exportSession.outputFileType = .mp4
     exportSession.videoComposition = videoComposition
     exportSession.shouldOptimizeForNetworkUse = true
+    exportSession.metadata = Self.sharingSafeMetadata(of: asset)
 
     exportSession.exportAsynchronously {
       switch exportSession.status {
@@ -1124,6 +1288,7 @@ public class NixMediaOverlayModule: Module {
     exportSession.outputFileType = .mp4
     exportSession.videoComposition = videoComposition
     exportSession.shouldOptimizeForNetworkUse = true
+    exportSession.metadata = Self.sharingSafeMetadata(of: asset)
     exportSession.exportAsynchronously {
       switch exportSession.status {
       case .completed:
@@ -1281,7 +1446,7 @@ final class NixFilteredImageView: ExpoView {
     fade.type = .fade
     fade.duration = 0.18
     imageView.layer.add(fade, forKey: "contents")
-    imageView.layer.contentsScale = image?.scale ?? UIScreen.main.scale
+    imageView.layer.contentsScale = image?.scale ?? traitCollection.displayScale
     imageView.layer.contents = image?.cgImage
   }
 
@@ -1298,8 +1463,8 @@ final class NixFilteredImageView: ExpoView {
     }
     let key = "\(path)|\(filter.key)"
     guard key != renderedKey else { return }
-    let maxPixels = max(bounds.width, bounds.height) * UIScreen.main.scale * 1.25
-    let scale = UIScreen.main.scale
+    let scale = traitCollection.displayScale
+    let maxPixels = max(bounds.width, bounds.height) * scale * 1.25
     renderQueue.async { [weak self] in
       guard let self else { return }
       let image = self.renderedImage(path: path, filter: filter, key: key, maxPixels: maxPixels, scale: scale)

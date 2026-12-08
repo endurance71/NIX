@@ -1,5 +1,5 @@
 diff --git a/node_modules/react-native-compressor/android/src/main/java/com/reactnativecompressor/Video/VideoCompressor/compressor/Compressor.kt b/node_modules/react-native-compressor/android/src/main/java/com/reactnativecompressor/Video/VideoCompressor/compressor/Compressor.kt
-index 9963b78..ac1ccf4 100644
+index f2e346f..3202c96 100644
 --- a/node_modules/react-native-compressor/android/src/main/java/com/reactnativecompressor/Video/VideoCompressor/compressor/Compressor.kt
 +++ b/node_modules/react-native-compressor/android/src/main/java/com/reactnativecompressor/Video/VideoCompressor/compressor/Compressor.kt
 @@ -11,6 +11,7 @@ import android.net.Uri
@@ -78,7 +78,7 @@ index 801d4a6..fa861d6 100644
 +  }
  }
 diff --git a/node_modules/react-native-compressor/ios/Video/VideoMain.swift b/node_modules/react-native-compressor/ios/Video/VideoMain.swift
-index 3e29497..7c281aa 100644
+index 3e29497..23608f6 100644
 --- a/node_modules/react-native-compressor/ios/Video/VideoMain.swift
 +++ b/node_modules/react-native-compressor/ios/Video/VideoMain.swift
 @@ -288,6 +288,7 @@ class VideoCompressor {
@@ -107,7 +107,7 @@ index 3e29497..7c281aa 100644
          var currentVideoCompression:Int=0
  
          var tmpURL = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-@@ -338,7 +339,7 @@ class VideoCompressor {
+@@ -338,19 +339,19 @@ class VideoCompressor {
          if !stripAudio {
              exporter.audioOutputConfiguration = [
                AVFormatIDKey: kAudioFormatMPEG4AAC,
@@ -116,8 +116,23 @@ index 3e29497..7c281aa 100644
                AVNumberOfChannelsKey: NSNumber(integerLiteral: 2),
                AVSampleRateKey: NSNumber(value: Float(44100))
              ]
+         }
+ 
+-        // Preserve source metadata (location, creation date, etc.) by forwarding
+-        // every available metadata format to the writer.
++        // NiX: forward only sharing-safe source metadata. `forSharing()` drops location and other
++        // user-identifying items, which must never leave the device with a sent video.
+         var preservedMetadata: [AVMetadataItem] = asset.metadata
+         for format in asset.availableMetadataFormats {
+             preservedMetadata.append(contentsOf: asset.metadata(forFormat: format))
+         }
+-        exporter.metadata = preservedMetadata
++        exporter.metadata = AVMetadataItem.metadataItems(from: preservedMetadata, filteredBy: AVMetadataItemFilter.forSharing())
+ 
+         compressorExports[uuid] = exporter
+         exporter.export(progressHandler: { (progress) in
 diff --git a/node_modules/react-native-compressor/lib/typescript/src/Video/index.d.ts b/node_modules/react-native-compressor/lib/typescript/src/Video/index.d.ts
-index 6ae06fb..101e73f 100644
+index 6ae06fb..1f127da 100644
 --- a/node_modules/react-native-compressor/lib/typescript/src/Video/index.d.ts
 +++ b/node_modules/react-native-compressor/lib/typescript/src/Video/index.d.ts
 @@ -1,6 +1,7 @@

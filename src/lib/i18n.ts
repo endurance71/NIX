@@ -2529,7 +2529,6 @@ const i18n = createInstance();
 
 if (!i18n.isInitialized) {
   void i18n.use(initReactI18next).init({
-    compatibilityJSON: 'v4',
     resources,
     lng: resolveInitialLocale(),
     fallbackLng: 'en',

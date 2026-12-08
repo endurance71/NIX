@@ -14,6 +14,7 @@
  */
 import { spawn } from "node:child_process";
 import { verifyMediaStorageTrust } from './lib/media-storage-trust-check.mjs';
+import { REALTIME_STUB_SQL } from './lib/realtime-stub-sql.mjs';
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -706,6 +707,15 @@ export async function runAuthStorageVerify(deps = {}) {
       tryExit = 2;
       return;
     }
+
+    // Realtime is a separate service in Supabase; the bare Postgres image has no realtime.messages.
+    const realtime = await psqlSql(REALTIME_STUB_SQL, "supabase_admin");
+    if (realtime.status !== 0) {
+      console.error("PARTIAL: realtime stubs", realtime.stderr || realtime.stdout);
+      tryExit = 2;
+      return;
+    }
+    log("REALTIME_STUB_OK");
 
     const { bootstrap, remaining } = filesForPath(path);
     let pathBSeed = null;

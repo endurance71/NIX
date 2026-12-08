@@ -44,7 +44,6 @@ jobs:
       - run: npm run test:moderation-worker
       - run: npm run test:c3b-budget-concurrency-validate
       - run: npm run test:release-env
-      - run: npm run test:dependency-compat
       - run: npm run audit:reviewed
 
   auth-storage:

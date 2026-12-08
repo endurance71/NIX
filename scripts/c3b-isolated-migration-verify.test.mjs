@@ -264,6 +264,14 @@ describe("runIsolatedMigrationVerify orchestration (injected run)", () => {
         result: ok(),
       },
       {
+        match: (cmd, args, key) =>
+          cmd === "docker" &&
+          args.includes("exec") &&
+          key.includes("supabase_admin") &&
+          key.includes("realtime.messages"),
+        result: ok(),
+      },
+      {
         match: (cmd, args) => cmd === "psql" && args.includes("-f"),
         result: ok("ok 1\n"),
       },

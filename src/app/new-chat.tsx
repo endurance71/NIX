@@ -23,6 +23,7 @@ import { useAppTheme } from '../hooks/useAppTheme';
 import { typography } from '../theme/typography';
 import { AvatarCircle } from '../components/ui/avatar-circle';
 import { AppHost } from '../components/ui/app-host';
+import { SheetCloseButton } from '../components/ui/sheet-close-button';
 import { useScreenInsets } from '../hooks/useScreenInsets';
 import { useAuth } from '../hooks/useAuth';
 import { useSignedAvatarUrls } from '../hooks/useSignedAvatarUrls';
@@ -86,10 +87,9 @@ function openFriends() {
   router.dismissTo('/(tabs)/profile/friends');
 }
 
-/** Sheet chrome: Cancel + centered title, then the "To:" field — like a compose sheet in Messages. */
+/** Sheet chrome: centered title + the system close (✕) button, then the "To:" field — like a compose sheet in Messages. */
 function NewChatHeader() {
   const { t } = useTranslation();
-  const { colors } = useAppTheme();
   return (
     // Full width from RN layout, height from the content (AppHost defaults to `flex: 1`, which
     // pushed the title into the middle of the sheet and collapsed Cancel onto it).
@@ -103,13 +103,9 @@ function NewChatHeader() {
           ]}>
           {t('inbox.newChatTitle')}
         </SwiftText>
-        <HStack modifiers={[frame({ maxWidth: Infinity })]}>
-          <Button
-            label={t('common.cancel')}
-            onPress={() => router.back()}
-            modifiers={[buttonStyle('borderless'), tint(colors.accentText)]}
-          />
+        <HStack spacing={0} modifiers={[frame({ maxWidth: Infinity })]}>
           <Spacer />
+          <SheetCloseButton onPress={() => router.back()} />
         </HStack>
       </ZStack>
     </AppHost>

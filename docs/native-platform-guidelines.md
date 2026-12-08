@@ -1,7 +1,7 @@
 # Wytyczne platformowe: native-first (iOS)
 
 **Status:** obowiązuje dla całego projektu NiX  
-**Ostatnia aktualizacja:** 2026-07-14 (Expo SDK 57 / React Native 0.86)
+**Ostatnia aktualizacja:** 2026-10-16 (Expo SDK 58 / React Native 0.88)
 
 ---
 
@@ -37,7 +37,7 @@ Szczegóły implementacji universal UI: [NiX_Documentation_v1.2.md §2.2](NiX_Do
 
 - Komponenty renderowane przez **SwiftUI** (`@expo/ui`, `Host`, `FieldGroup`, `List`, `TextInput`, `Button`…).
 - Ikony: **SF Symbols** (`AppIcon` z zaimplementowanym SwiftUI `Image(systemName:)`; tab bar: `NativeTabs.Trigger.Icon`).
-- Nawigacja dolna: **`NativeTabs`** (`expo-router/unstable-native-tabs`) — tylko ikony (`Trigger.Label hidden`), badge na inbox.
+- Nawigacja dolna: **`NativeTabs`** (`expo-router/native-tabs`, stabilne od SDK 58) — tylko ikony (`Trigger.Label hidden`), badge na inbox.
 - Motyw: **systemowy light/dark** (`userInterfaceStyle: automatic`) — tokeny mapowane na role iOS (`label`, `systemBackground`, `destructive`…).
 - Animacje interakcji: **Reanimated 4** na UI thread (nie legacy `Animated` API); tokeny w `src/theme/motion.ts`.
 - Gestykulacja: **react-native-gesture-handler** zgodnie z oczekiwaniami iOS.
@@ -74,6 +74,12 @@ Szczegóły implementacji universal UI: [NiX_Documentation_v1.2.md §2.2](NiX_Do
 - Legacy **`Animated` API** i **`LayoutAnimation`** na gorących ścieżkach (kamera, viewer, przejścia tabów).
 - **`FieldGroup` wewnątrz `ScrollView`** lub ze sztywnej wysokością.
 - Projektowanie „webowych wzorców” (np. generyczny CSS layout) jako wzorca dla mobile.
+- `InteractionManager` (usunięty w RN 0.88) — użyj `requestIdleCallback` z `timeout`.
+- Nowy kod z builderem `Gesture.*` z Gesture Handler (przestarzały w RNGH 3) — w nowym kodzie hooki `usePanGesture`, `useTapGesture` itd.; istniejące gesty migrujemy osobno.
+- Refy typowane komponentem (`useRef<View>`) — w RN 0.88 (Strict TS API) typ instancji: `ViewInstance`, `TextInputInstance`, `ScrollViewInstance`.
+- `HStack` / `VStack` z `@expo/ui` bez `spacing` tam, gdzie układ zakłada brak odstępu — od SDK 58 domyślny jest odstęp systemowy; pisz `spacing={0}`.
+- `UIScreen.main` i `keyWindow` w kodzie natywnym — od SDK 58 sceny: skala z `traitCollection` lub `UIWindowScene`.
+- Poleganie na domyślnym `fullScreenGestureEnabled` — na iOS 26 `react-native-screens` włącza cofanie gestem z dowolnego miejsca ekranu, co zjada poziome gesty NiX (swipe-to-reply, filtry). Root `Stack` ustawia `fullScreenGestureEnabled: false`; nie włączaj tego na ekranach z własnym poziomym gestem.
 
 ---
 

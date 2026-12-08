@@ -99,6 +99,13 @@ declare class NixMediaOverlayNativeModule extends NativeModule<NixMediaOverlayEv
   cancelVideoBakeAsync?(bakeId: string): Promise<void>;
   /** Feature level 2: applies a colour matrix to an expo-video player's current item. */
   applyPlayerFilterAsync?(player: unknown, filterMatrix: number[]): Promise<boolean>;
+  /**
+   * Rewrites a video without re-encoding, dropping location and other identifying metadata.
+   * Resolves null when there was nothing to remove. Missing on binaries before 1.1.0 (18).
+   */
+  stripVideoSharingMetadataAsync?(sourcePath: string, targetPath: string): Promise<string | null>;
+  /** Copies a photo without its GPS block (no re-encode); null when it had none. Since 1.1.0 (18). */
+  stripImageLocationAsync?(sourcePath: string, targetPath: string): Promise<string | null>;
 }
 
 let NixMediaOverlay: NixMediaOverlayNativeModule | null = null;
@@ -147,6 +154,31 @@ export async function applyVideoPlayerFilterAsync(
   if (!native || !supportsMediaFiltersAndStickers()) return false;
   if (typeof native.applyPlayerFilterAsync !== 'function') return false;
   return native.applyPlayerFilterAsync(player, filterMatrix);
+}
+
+/**
+ * Copies a video without its location and other identifying metadata (no re-encode). Resolves
+ * the new file URI, or null when the file had nothing to remove or the binary cannot do it.
+ */
+export async function stripVideoSharingMetadataAsync(
+  sourceUri: string,
+  targetUri: string
+): Promise<string | null> {
+  const strip = NixMediaOverlay?.stripVideoSharingMetadataAsync;
+  if (!strip) return null;
+  await ensureParentDir(targetUri);
+  return strip.call(NixMediaOverlay, sourceUri, targetUri);
+}
+
+/**
+ * Copies a photo without its GPS block, keeping the encoded pixels. Resolves the new file URI, or
+ * null when the photo had no location or the binary cannot do it.
+ */
+export async function stripImageLocationAsync(sourceUri: string, targetUri: string): Promise<string | null> {
+  const strip = NixMediaOverlay?.stripImageLocationAsync;
+  if (!strip) return null;
+  await ensureParentDir(targetUri);
+  return strip.call(NixMediaOverlay, sourceUri, targetUri);
 }
 
 async function ensureParentDir(targetUri: string) {

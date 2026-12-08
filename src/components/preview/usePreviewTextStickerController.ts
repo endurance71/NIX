@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { AppState, Keyboard, TextInput, useWindowDimensions, type KeyboardEvent, type TextStyle } from 'react-native';
-import { Gesture } from 'react-native-gesture-handler';
+import { AppState, Keyboard, useWindowDimensions, type KeyboardEvent, type TextInputInstance, type TextStyle } from 'react-native';
+import { useExclusiveGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import {
   Easing,
   cancelAnimation,
@@ -73,11 +73,13 @@ function sheetParkTop({
   windowHeight,
   minTopPx,
   maxTopPx,
+  stickerReservePx,
 }: {
   sheetHeight: number;
   windowHeight: number;
   minTopPx: number;
   maxTopPx: number;
+  stickerReservePx: number;
 }) {
   return previewTextTopAboveObstacle({
     windowHeight,
@@ -85,7 +87,7 @@ function sheetParkTop({
       sheetHeight > 0 ? sheetHeight : FORMAT_SHEET_FALLBACK_HEIGHT,
     minTopPx,
     maxTopPx,
-    stickerReservePx: LIFT_STICKER_RESERVE,
+    stickerReservePx,
     gapPx: LIFT_GAP,
   });
 }
@@ -117,7 +119,7 @@ type ControllerArgs = Required<
     | 'exiting'
     | 'animateEnter'
   >
-> & Pick<PreviewTextStickerProps, 'onExitComplete'>;
+> & Pick<PreviewTextStickerProps, 'onExitComplete' | 'barHeightPx'>;
 
 function resolveStickerTextStyle({
   italic,
@@ -157,6 +159,7 @@ export function usePreviewTextStickerController({
   topPx,
   minTopPx,
   maxTopPx,
+  barHeightPx = 0,
   onTopPxChange,
   onPressDisplay,
   onConfirm,
@@ -167,8 +170,10 @@ export function usePreviewTextStickerController({
 }: ControllerArgs) {
   const { t } = useTranslation();
   const { height: windowHeight } = useWindowDimensions();
+  // A wrapped placeholder or a big preset makes the bar taller than the default reserve.
+  const liftReservePx = Math.max(LIFT_STICKER_RESERVE, barHeightPx);
   const motionEnabled = useMotionEnabled();
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const didEnterRef = useRef(false);
   const formatLiftActiveRef = useRef(false);
   const formatLiftStartedRef = useRef(false);
@@ -180,7 +185,8 @@ export function usePreviewTextStickerController({
   const [formatOpen, setFormatOpen] = useState(false);
   const [formatSheetHeight, setFormatSheetHeight] = useState(0);
   const [barInnerWidth, setBarInnerWidth] = useState(0);
-  const [placeholderWidth, setPlaceholderWidth] = useState(0);
+  /** Where the placeholder's last line ends (sticker-content coordinates), for the caret. */
+  const [placeholderLine, setPlaceholderLine] = useState<{ end: number; top: number } | null>(null);
 
   const translateY = useSharedValue(topPx);
   const restTop = useSharedValue(topPx);
@@ -203,13 +209,17 @@ export function usePreviewTextStickerController({
   const sheetPresented = isEditing && formatOpen;
   const placeholderText = t('preview.textPlaceholder');
   const emptyEditing = isEditing && text.length === 0;
+  // The caret sits right after the placeholder, on its last line: a large placeholder wraps
+  // like typed text would, so the end of the first line is not where typing starts.
+  const contentWidth = barInnerWidth - 2 * BAR_TEXT_HORIZONTAL_PADDING;
   const emptyCaretPaddingLeft =
-    emptyEditing && barInnerWidth > 0 && placeholderWidth > 0
+    emptyEditing && contentWidth > 0 && placeholderLine
       ? Math.min(
-          barInnerWidth - BAR_TEXT_HORIZONTAL_PADDING,
-          Math.max(BAR_TEXT_HORIZONTAL_PADDING, (barInnerWidth + placeholderWidth) / 2),
+          contentWidth - BAR_TEXT_HORIZONTAL_PADDING,
+          Math.max(BAR_TEXT_HORIZONTAL_PADDING, placeholderLine.end),
         )
       : undefined;
+  const emptyCaretPaddingTop = emptyCaretPaddingLeft != null ? placeholderLine?.top : undefined;
   const minimumBarHeight = captionMinimumBarHeight(variant, fontSize);
 
   useEffect(() => {
@@ -284,6 +294,7 @@ export function usePreviewTextStickerController({
             windowHeight,
             minTopPx,
             maxTopPx,
+            stickerReservePx: liftReservePx,
           }),
           motionEnabled,
         );
@@ -335,10 +346,20 @@ export function usePreviewTextStickerController({
       windowHeight,
       minTopPx,
       maxTopPx,
+      stickerReservePx: liftReservePx,
     });
     if (Math.abs(translateY.get() - target) < FORMAT_PARK_REFINE_EPSILON) return;
     animateFormatLift(translateY, target, motionEnabled);
-  }, [formatOpen, formatSheetHeight, maxTopPx, minTopPx, motionEnabled, translateY, windowHeight]);
+  }, [
+    formatOpen,
+    formatSheetHeight,
+    liftReservePx,
+    maxTopPx,
+    minTopPx,
+    motionEnabled,
+    translateY,
+    windowHeight,
+  ]);
 
   const applyKeyboardFrame = useEffectEvent((event: KeyboardEvent) => {
     if (exitingRef.current || formatOpenRef.current || formatLiftActiveRef.current) return;
@@ -355,7 +376,7 @@ export function usePreviewTextStickerController({
       obstacleHeight: kb,
       minTopPx,
       maxTopPx,
-      stickerReservePx: LIFT_STICKER_RESERVE,
+      stickerReservePx: liftReservePx,
       gapPx: LIFT_GAP,
     });
     const ms = Math.max(event.duration ?? 0, kb < 1 ? duration.slow : 0);
@@ -467,27 +488,27 @@ export function usePreviewTextStickerController({
   // Only a placed (display-mode) sticker can be dropped on the trash; while typing the trash
   // button in the action row deletes it.
   const canTrash = !isEditing && !exiting;
-  const pan = Gesture.Pan()
-    .enabled(!formatOpen)
-    .minDistance(4)
-    .onBegin(() => {
+  const pan = usePanGesture({
+    enabled: !formatOpen,
+    minDistance: 4,
+    onBegin: () => {
       'worklet';
       cancelAnimation(translateY);
       dragStartY.set(translateY.get());
-    })
-    .onStart(() => {
+    },
+    onActivate: () => {
       'worklet';
       if (canTrash) trashVisible.set(motionEnabled ? withTiming(1, { duration: duration.fast }) : 1);
-    })
-    .onUpdate((event) => {
+    },
+    onUpdate: (event) => {
       'worklet';
       const rawNext = dragStartY.get() + event.translationY;
       const lowest = canTrash ? maxTopPx + TRASH_OVERDRAG_PX : maxTopPx;
       const next = Math.max(minTopPx, Math.min(lowest, rawNext));
       translateY.set(next);
       overTrash.set(canTrash && next - maxTopPx >= TRASH_ACTIVATE_PX);
-    })
-    .onEnd(() => {
+    },
+    onDeactivate: () => {
       'worklet';
       if (overTrash.get()) {
         scheduleOnRN(onDelete);
@@ -499,12 +520,13 @@ export function usePreviewTextStickerController({
       }
       restTop.set(nextTopPx);
       scheduleOnRN(onTopPxChange, nextTopPx);
-    })
-    .onFinalize(() => {
+    },
+    onFinalize: () => {
       'worklet';
       overTrash.set(false);
       trashVisible.set(motionEnabled ? withTiming(0, { duration: duration.fast }) : 0);
-    });
+    },
+  });
 
   // Light tick at the moment the sticker crosses into the trash zone (the visual grows with it).
   useAnimatedReaction(
@@ -514,13 +536,14 @@ export function usePreviewTextStickerController({
     },
   );
 
-  const tapDisplay = Gesture.Tap()
-    .enabled(!isEditing)
-    .onEnd(() => {
+  const tapDisplay = useTapGesture({
+    enabled: !isEditing,
+    onDeactivate: () => {
       'worklet';
       scheduleOnRN(onPressDisplay);
-    });
-  const composed = Gesture.Exclusive(pan, tapDisplay);
+    },
+  });
+  const composed = useExclusiveGestures(pan, tapDisplay);
 
   const handleBackdropPress = () => {
     if (exiting) return;
@@ -567,6 +590,7 @@ export function usePreviewTextStickerController({
     contentPresenceStyle,
     displayTextStyle,
     emptyCaretPaddingLeft,
+    emptyCaretPaddingTop,
     emptyEditing,
     formatStyle,
     handleFormatSheetHeightChange,
@@ -580,7 +604,7 @@ export function usePreviewTextStickerController({
     closeFormatSheet,
     placeholderText,
     setBarInnerWidth,
-    setPlaceholderWidth,
+    setPlaceholderLine,
     sheetPresented,
     shellStyle,
     textAlign,

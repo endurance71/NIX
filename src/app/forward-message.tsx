@@ -5,16 +5,19 @@ import { FlashList } from '@shopify/flash-list';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { SymbolView } from 'expo-symbols';
+import type { SFSymbol } from 'sf-symbols-typescript';
 import { TextInput } from '@expo/ui';
 import { Button, HStack, Spacer, Text as SwiftText, ZStack } from '@expo/ui/swift-ui';
 import {
   accessibilityAddTraits,
+  buttonBorderShape,
   buttonStyle,
+  controlSize,
   disabled as swiftDisabled,
-  bold,
   font,
   foregroundStyle,
   frame,
+  labelStyle,
   padding,
   tint,
 } from '@expo/ui/swift-ui/modifiers';
@@ -32,6 +35,7 @@ import { typography } from '../theme/typography';
 import { APP_ICON_SIZE, resolveAppIconName } from '../theme/app-icons';
 import { AvatarCircle } from '../components/ui/avatar-circle';
 import { AppHost } from '../components/ui/app-host';
+import { SheetCloseButton } from '../components/ui/sheet-close-button';
 import { OfflineStatusBanner } from '../components/auth/OfflineStatusBanner';
 import type { TextMessage } from '../types/database.types';
 
@@ -97,7 +101,7 @@ function FriendRow({
   );
 }
 
-/** Cancel · title · Send, like a compose sheet in Messages. */
+/** Close (✕) · title · Send (↑), like a system compose sheet on iOS 26. */
 function ForwardHeader({ canSend, onSend }: { canSend: boolean; onSend: () => void }) {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
@@ -112,20 +116,20 @@ function ForwardHeader({ canSend, onSend }: { canSend: boolean; onSend: () => vo
           ]}>
           {t('forward.title')}
         </SwiftText>
-        <HStack modifiers={[frame({ maxWidth: Infinity })]}>
-          <Button
-            label={t('common.cancel')}
-            onPress={() => router.back()}
-            modifiers={[buttonStyle('borderless'), tint(colors.accentText)]}
-          />
+        <HStack spacing={0} modifiers={[frame({ maxWidth: Infinity })]}>
+          <SheetCloseButton onPress={() => router.back()} />
+          {/* The confirm button: the send glyph in a prominent glass circle, "Send" for VoiceOver. */}
           <Spacer />
           <Button
+            systemImage={resolveAppIconName('send') as SFSymbol}
             label={t('forward.send')}
             onPress={onSend}
             modifiers={[
-              buttonStyle('borderless'),
-              bold(),
-              tint(colors.accentText),
+              labelStyle('iconOnly'),
+              buttonStyle('glassProminent'),
+              buttonBorderShape('circle'),
+              controlSize('large'),
+              tint(colors.accent),
               swiftDisabled(!canSend),
             ]}
           />

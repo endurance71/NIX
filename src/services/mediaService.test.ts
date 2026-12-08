@@ -3,6 +3,7 @@ import {
   MAX_IMAGE_FILE_SIZE_BYTES,
   MAX_VIDEO_FILE_SIZE_BYTES,
   isFastPathEligible,
+  prepareImageForUpload,
   prepareVideoForUpload,
 } from './mediaService';
 
@@ -11,11 +12,20 @@ const {
   mockGetCurrentUser,
   mockGetInfoAsync,
   mockVideoCompress,
+  mockStripMetadata,
+  mockStripImageLocation,
 } = vi.hoisted(() => ({
   mockUpload: vi.fn(),
   mockGetCurrentUser: vi.fn(),
   mockGetInfoAsync: vi.fn(),
   mockVideoCompress: vi.fn().mockResolvedValue('file:///tmp/compressed.mp4'),
+  mockStripMetadata: vi.fn().mockResolvedValue(null),
+  mockStripImageLocation: vi.fn().mockResolvedValue(null),
+}));
+
+vi.mock('../../modules/nix-media-overlay', () => ({
+  stripVideoSharingMetadataAsync: mockStripMetadata,
+  stripImageLocationAsync: mockStripImageLocation,
 }));
 
 vi.mock('../lib/supabase', () => ({
@@ -29,6 +39,7 @@ vi.mock('../lib/supabase', () => ({
 }));
 
 vi.mock('expo-file-system/legacy', () => ({
+  cacheDirectory: 'file:///tmp/cache/',
   getInfoAsync: mockGetInfoAsync,
   deleteAsync: vi.fn().mockResolvedValue(undefined),
   readAsStringAsync: vi.fn().mockResolvedValue(''),
@@ -219,6 +230,79 @@ describe('prepareVideoForUpload progress', () => {
     }));
 
     expect(mockVideoCompress).not.toHaveBeenCalled();
+  });
+
+  it('sends a copy without location metadata when the fast path keeps the source file', async () => {
+    mockGetInfoAsync.mockResolvedValue({ exists: true, size: Math.round((1_970_000 * 12) / 8) });
+    mockStripMetadata.mockResolvedValueOnce('file:///tmp/nix-share-safe/clean.mp4');
+
+    const result = await runOutsideTestRuntime(() => prepareVideoForUpload('file:///tmp/gallery.mov', {
+      playbackDurationMs: 12_000,
+      sourceWidth: 720,
+      sourceHeight: 1280,
+    }));
+
+    expect(mockStripMetadata).toHaveBeenCalledWith('file:///tmp/gallery.mov', expect.stringContaining('nix-share-safe/'));
+    expect(result.uri).toBe('file:///tmp/nix-share-safe/clean.mp4');
+    expect(result.temporaryUris).toContain('file:///tmp/nix-share-safe/clean.mp4');
+  });
+
+  it('keeps the source file when it carries no identifying metadata', async () => {
+    mockGetInfoAsync.mockResolvedValue({ exists: true, size: Math.round((1_970_000 * 12) / 8) });
+    mockStripMetadata.mockResolvedValueOnce(null);
+
+    const result = await runOutsideTestRuntime(() => prepareVideoForUpload('file:///tmp/camera.mp4', {
+      playbackDurationMs: 12_000,
+      sourceWidth: 720,
+      sourceHeight: 1280,
+    }));
+
+    expect(result.uri).toBe('file:///tmp/camera.mp4');
+  });
+
+  it('does not send the source file when its metadata cannot be removed', async () => {
+    mockGetInfoAsync.mockResolvedValue({ exists: true, size: Math.round((1_970_000 * 12) / 8) });
+    mockStripMetadata.mockRejectedValueOnce(new Error('export failed'));
+
+    await expect(runOutsideTestRuntime(() => prepareVideoForUpload('file:///tmp/gallery.mov', {
+      playbackDurationMs: 12_000,
+      sourceWidth: 720,
+      sourceHeight: 1280,
+    }))).rejects.toMatchObject({ code: 'INVALID_MEDIA' });
+  });
+
+  it('sends a gallery photo kept as is without its GPS block', async () => {
+    mockGetInfoAsync.mockResolvedValue({ exists: true, size: 300 * 1024 });
+    mockStripImageLocation.mockResolvedValueOnce('file:///tmp/cache/nix-share-safe/clean.heic');
+
+    const result = await runOutsideTestRuntime(() => prepareImageForUpload('file:///tmp/IMG_0001.HEIC', {
+      sourceWidth: 1200,
+      sourceHeight: 900,
+    }));
+
+    expect(mockStripImageLocation).toHaveBeenCalledWith('file:///tmp/IMG_0001.HEIC', expect.stringMatching(/nix-share-safe\/.+\.heic$/));
+    expect(result.uri).toBe('file:///tmp/cache/nix-share-safe/clean.heic');
+    expect(result.temporaryUris).toContain('file:///tmp/cache/nix-share-safe/clean.heic');
+  });
+
+  it('does not send a photo whose location cannot be removed', async () => {
+    mockGetInfoAsync.mockResolvedValue({ exists: true, size: 300 * 1024 });
+    mockStripImageLocation.mockRejectedValueOnce(new Error('copy failed'));
+
+    await expect(runOutsideTestRuntime(() => prepareImageForUpload('file:///tmp/IMG_0002.HEIC', {
+      sourceWidth: 1200,
+      sourceHeight: 900,
+    }))).rejects.toMatchObject({ code: 'INVALID_MEDIA' });
+  });
+
+  it('does not strip a transcoded file, which has no source metadata left', async () => {
+    const overLimit = MAX_VIDEO_FILE_SIZE_BYTES + 1024;
+    mockGetInfoAsync.mockResolvedValue({ exists: true, size: overLimit });
+    mockVideoCompress.mockResolvedValue('file:///tmp/compressed.mp4');
+
+    await runOutsideTestRuntime(() => prepareVideoForUpload('file:///tmp/large.mov', { playbackDurationMs: 12_000 }));
+
+    expect(mockStripMetadata).not.toHaveBeenCalled();
   });
 });
 

@@ -16,7 +16,9 @@
     "expo-task-manager",
     "mime-db",
     "expo-updates",
-    "expo-mcp"
+    "expo-mcp",
+    "node-html-parser",
+    "babel-preset-expo"
   ],
   "ignoreBinaries": ["psql", "react-doctor"]
 }

@@ -39,7 +39,7 @@ import {
 } from '../lib/profileBootstrapSnapshot';
 import { PushNotificationsProvider } from '../context/PushNotificationsProvider';
 import { UploadQueueProvider } from '../context/UploadQueueProvider';
-import { getPendingFriendInviteToken } from '../lib/pendingFriendInvite';
+import { getPendingFriendInviteToken, subscribePendingFriendInvite } from '../lib/pendingFriendInvite';
 import { TextOutboxSync } from '../components/sync/TextOutboxSync';
 import { AppInstallationSync } from '../components/sync/AppInstallationSync';
 import { iosRoadmapFeatures } from '../config/iosRoadmapFeatures';
@@ -61,6 +61,13 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 });
 // Fade from the indigo launch tile into the app instead of cutting.
 SplashScreen.setOptions({ duration: 250, fade: true });
+
+/**
+ * A deep link straight into a stacked screen (viewer, chat, friend invite) keeps the tabs under it,
+ * so back lands there. Expo Router 58 removed `initialRouteName`; where a signed-out or onboarding
+ * user belongs is decided by `resolveBootstrapRedirect`, not by the stack.
+ */
+export const unstable_settings = { anchor: '(tabs)' };
 
 // Initialize monitoring at module load (runs once).
 initMonitoring();
@@ -310,7 +317,6 @@ function AppStack({
       {session && canUseNetworkSession ? <TextOutboxSync userId={session.user.id} /> : null}
       {session && canUseNetworkSession && iosRoadmapFeatures.accountData ? <AppInstallationSync /> : null}
       <Stack
-        initialRouteName={session && !needsOnboarding ? '(tabs)' : '(auth)'}
         screenOptions={{
           headerShown: false,
           headerBackButtonDisplayMode: 'minimal',
@@ -320,6 +326,10 @@ function AppStack({
           headerStyle: { backgroundColor: colors.background },
           contentStyle: { backgroundColor: colors.background },
           scrollEdgeEffects: SOFT_SCROLL_EDGE_EFFECTS,
+          // iOS 26 pops a screen with a swipe from anywhere unless told otherwise; that swipe
+          // is taken in NiX (reply by swiping a bubble, filters in the preview), so the back
+          // gesture stays on the left edge, as before iOS 26.
+          fullScreenGestureEnabled: false,
         }}
       >
         <Stack.Screen name="(tabs)" />
@@ -602,18 +612,35 @@ function useRootStackVisibility({
   return { appReady, blockingStatus, showStack };
 }
 
+/**
+ * The one place an invite link opens its screen: from the saved token, once the app can show it.
+ * A token opens once per link — later segment changes (before the screen settles and clears it)
+ * must not stack a second invite screen; opening the link again does open it again.
+ */
 function usePendingFriendInviteRedirect(enabled: boolean, segments: string[]) {
+  const [linkCount, setLinkCount] = useState(0);
+  const [openedToken, setOpenedToken] = useState<string | null>(null);
+  useEffect(
+    () =>
+      subscribePendingFriendInvite(() => {
+        setOpenedToken(null);
+        setLinkCount((count) => count + 1);
+      }),
+    [],
+  );
+
   useEffect(() => {
     if (!iosRoadmapFeatures.shareInvites || !enabled) return;
     let cancelled = false;
     void getPendingFriendInviteToken().then((token) => {
-      if (cancelled || !token || segments[0] === 'friend-invite') return;
+      if (cancelled || !token || token === openedToken || segments[0] === 'friend-invite') return;
+      setOpenedToken(token);
       router.push({ pathname: '/friend-invite', params: { token } });
     });
     return () => {
       cancelled = true;
     };
-  }, [enabled, segments]);
+  }, [enabled, linkCount, openedToken, segments]);
 }
 
 /**
