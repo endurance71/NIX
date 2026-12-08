@@ -3,6 +3,11 @@ name: Lint and test
 on:
   pull_request: {}
 
+# Same Node as .nvmrc: the default image's npm 10 rejects the npm 11+ lockfile in `npm ci`.
+defaults:
+  tools:
+    node: 24.18.0
+
 jobs:
   checks:
     name: Preflight quality gates
