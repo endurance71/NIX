@@ -30,8 +30,14 @@ owner's request). Changes to the connection banner:
 - it says "Łączenie…" / "Connecting…" with a spinner while the network is back but the session is still being verified;
 - the chat header and settings list follow the banner.
 
-Same checks as the first OTA, with 1193 tests. Not yet checked on a signed-in device. **Merge PR #63 before the next
-OTA from `main`**, or the next update drops this change.
+Same checks as the first OTA, with 1193 tests. Not yet checked on a signed-in device. PR #63 was merged into `main` the
+same day (`4a77025`).
+
+Third OTA for runtime 1.1.0 (2026-12-08): update group `ce335552-f6ec-4ab3-844c-e5b57a2e337c`, channel `production`,
+environment `production`, iOS only, source `main` at `30c6d47`. It adds the React Doctor cleanup from PR #62 (75 files,
+JS only, no native or dependency changes) on top of the two OTAs above. Checked locally before publishing: lint,
+typecheck, 1295 tests, `check:ios-config`, `check:release-env`. When it was published, the EAS "Lint and test" step and
+the `runtime` check for `30c6d47` were still running. Not yet checked on a device.
 
 ## Released — 1.0.13 (17), 2026-12-08
 
