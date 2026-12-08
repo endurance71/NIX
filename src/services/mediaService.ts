@@ -6,6 +6,7 @@ import { nowMs, trackDuration, trackEvent } from '../lib/telemetry';
 import { withTimeout, getCompressionTimeout } from '../lib/compressionTimeout';
 import { selectVideoCompressionProfile } from '../lib/durableUploadPolicy';
 import { DomainError } from './errors';
+import { stripImageLocationAsync, stripVideoSharingMetadataAsync } from '../../modules/nix-media-overlay';
 
 export function buildContentType(fileUri: string) {
   const ext = fileUri.split('?')[0].split('.').pop()?.toLowerCase() || 'jpg';
@@ -102,6 +103,21 @@ function createMonotonicProgressEmitter(options: MediaUploadOptions | undefined)
   };
 }
 
+/** A unique cache path for a media copy without location or identifying metadata. */
+function makeShareSafeUri(extension: string) {
+  const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${FileSystem.cacheDirectory ?? ''}nix-share-safe/${suffix}.${extension}`;
+}
+
+function makeShareSafeVideoUri() {
+  return makeShareSafeUri('mp4');
+}
+
+function imageExtension(fileUri: string) {
+  const match = /\.([a-z0-9]+)(?:[?#].*)?$/i.exec(fileUri);
+  return match ? match[1].toLowerCase() : 'jpg';
+}
+
 type VideoCompressorModule = typeof import('react-native-compressor');
 let videoCompressorModule: Promise<VideoCompressorModule> | null = null;
 
@@ -176,6 +192,31 @@ async function reencodeImageForUpload(
 }
 
 export async function prepareImageForUpload(fileUri: string, options?: MediaUploadOptions): Promise<PreparedMedia> {
+  const prepared = await prepareImageCandidate(fileUri, options);
+  if (isTestRuntime() || prepared.uri !== fileUri) return prepared;
+  // Sent unchanged (fast path, a re-encode that saved too little, or a failed re-encode): a HEIC
+  // from the gallery still carries its GPS block, and no location data may leave the device.
+  let strippedUri: string | null;
+  try {
+    strippedUri = await stripImageLocationAsync(fileUri, makeShareSafeUri(imageExtension(fileUri)));
+  } catch (error) {
+    trackEvent('image_location_strip_failed', {
+      media_type: 'image',
+      error_message: error instanceof Error ? error.message : 'Unknown location strip error',
+    });
+    throw new DomainError('INVALID_MEDIA', 'Could not remove photo location metadata');
+  }
+  if (!strippedUri) return prepared;
+  trackEvent('image_location_stripped', { media_type: 'image' });
+  return {
+    ...prepared,
+    uri: strippedUri,
+    sizeBytes: (await getFileSizeBytes(strippedUri)) ?? prepared.sizeBytes,
+    temporaryUris: [...prepared.temporaryUris, strippedUri],
+  };
+}
+
+async function prepareImageCandidate(fileUri: string, options?: MediaUploadOptions): Promise<PreparedMedia> {
   const startedAt = nowMs();
   const originalSizeBytes = await getFileSizeBytes(fileUri);
   emitProgress(options, { phase: 'compressing', progress: 0.05 });
@@ -508,6 +549,27 @@ export async function prepareVideoForUpload(fileUri: string, options?: MediaUplo
     }
   }
 
+  // The fast path and the compression fallback send the source file itself. A gallery video can
+  // carry its recording location, which must not leave the device (no location data is
+  // processed), so the container is rewritten without it. The transcodes above drop it natively.
+  const sendsSourceFile = compressedUri === fileUri;
+  if (sendsSourceFile) {
+    try {
+      const strippedUri = await stripVideoSharingMetadataAsync(fileUri, makeShareSafeVideoUri());
+      if (strippedUri) {
+        temporaryUris.push(strippedUri);
+        compressedUri = strippedUri;
+        trackEvent('video_metadata_stripped', { media_type: 'video', reason: fastPathEligible ? 'fast_path' : 'fallback' });
+      }
+    } catch (error) {
+      trackEvent('video_metadata_strip_failed', {
+        media_type: 'video',
+        error_message: error instanceof Error ? error.message : 'Unknown metadata strip error',
+      });
+      throw new DomainError('INVALID_MEDIA', 'Could not remove video location metadata');
+    }
+  }
+
   let thumbnailUri: string | null = null;
   let thumbnailDataUrl: string | null = null;
   try {
@@ -559,7 +621,7 @@ export async function prepareVideoForUpload(fileUri: string, options?: MediaUplo
 
   const sizeBytes = await getFileSizeBytes(compressedUri);
   trackDuration('compression_ms', startedAt, {
-    status: fastPathEligible ? 'skipped' : compressedUri === fileUri ? 'fallback' : 'success',
+    status: fastPathEligible ? 'skipped' : sendsSourceFile ? 'fallback' : 'success',
     media_type: 'video',
     media_original_bytes: originalSizeBytes,
     media_compressed_bytes: sizeBytes,
