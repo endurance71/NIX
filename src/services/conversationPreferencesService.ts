@@ -11,6 +11,9 @@ import {
 import { activeConversationMutePeerIds, type ConversationMuteEntry } from '../lib/inboxRowMenu';
 
 const PINS_TABLE = 'conversation_pins';
+// Writes below send `user_id`, but RLS owns it: policy `conversation_pins_owner`
+// (migration 20261011220000) is USING/WITH CHECK `user_id = auth.uid()`, so a forged id is refused.
+// react-doctor-disable-next-line react-doctor/supabase-client-owned-authz-field
 const pinsStorageKey = (userId: string) => `nix.conversation_pins.v1.${userId}`;
 const pinsSyncedKey = (userId: string) => `nix.conversation_pins.synced.v1.${userId}`;
 

@@ -10,14 +10,12 @@ import Animated, {
   Extrapolation,
   FadeIn,
   FadeOut,
-  cancelAnimation,
   interpolate,
   useAnimatedReaction,
   useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -35,8 +33,8 @@ import { APP_ICON_SIZE, resolveAppIconName, type AppIconName } from '../../theme
 import { useMotionEnabled } from '../../theme/motion';
 import { APP_FONT_FAMILY, typography } from '../../theme/typography';
 import { AmbientGlow } from '../brand/AmbientGlow';
-import { runWhenSettled } from './welcomeMotion';
 import { DrawnLogo } from '../brand/DrawnLogo';
+import { useWelcomeCurtain, type WelcomeCurtain } from './useWelcomeCurtain';
 import { WelcomeSetup, type WelcomeSetupSummary } from './WelcomeSetup';
 import {
   CaptureScene,
@@ -65,11 +63,6 @@ const FEATURES: readonly { key: string; icon: AppIconName }[] = [
 
 const PAGE_COUNT = SCENE_PAGES.length + 1;
 const DOT = 7;
-/** The logo plays this long when the tour opens and again as it closes. */
-const LOGO_DRAW_MS = 2400;
-const CURTAIN_EASE = Easing.bezier(0.23, 1, 0.32, 1);
-
-type Curtain = 'intro' | 'outro' | null;
 
 /** Where a page sits relative to the viewport: -1 left of it, 0 centred, 1 right of it. */
 function pageProgress(scrollX: SharedValue<number>, index: number, width: number) {
@@ -85,85 +78,18 @@ function pageProgress(scrollX: SharedValue<number>, index: number, width: number
 export function WelcomeScreen() {
   const ink = useStageInk();
   const { t } = useTranslation();
-  const { colors, colorScheme, isDark, statusBarStyle } = useAppTheme();
+  const { colors, isDark, statusBarStyle } = useAppTheme();
   const motionEnabled = useMotionEnabled();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const scrollX = useSharedValue(0);
-  const [page, setPage] = useState(0);
   const finishingRef = useRef(false);
-  const isLast = page === PAGE_COUNT - 1;
   // The logo curtain: drawn over everything when the tour opens and when it ends.
-  const [curtain, setCurtain] = useState<Curtain>('intro');
-  const logo = useSharedValue(motionEnabled ? 0 : 1);
-  const curtainOpacity = useSharedValue(1);
+  const { curtain, logo, opacity: curtainOpacity, prep, skipIntro, playOutro } = useWelcomeCurtain(motionEnabled);
   // After the tour, signed-in users set the app up before the closing logo.
   const { session } = useAuth();
   const [phase, setPhase] = useState<'tour' | 'setup'>('tour');
   const [summary, setSummary] = useState<WelcomeSetupSummary | null>(null);
-  const prep = useSharedValue(0);
-
-  const liftCurtain = () => {
-    'worklet';
-    curtainOpacity.set(
-      withTiming(0, { duration: 480, easing: CURTAIN_EASE }, (finished) => {
-        if (finished) scheduleOnRN(setCurtain, null);
-      }),
-    );
-  };
-
-  useEffect(() => {
-    if (!motionEnabled) {
-      const id = setTimeout(() => setCurtain(null), 700);
-      return () => clearTimeout(id);
-    }
-    // Drawn once the tour behind it has mounted, so the first strokes do not stutter.
-    const stop = runWhenSettled(() => {
-      logo.set(
-        withTiming(1, { duration: LOGO_DRAW_MS, easing: Easing.linear }, (finished) => {
-          if (!finished) return;
-          curtainOpacity.set(
-            withDelay(
-              320,
-              withTiming(0, { duration: 480, easing: CURTAIN_EASE }, (done) => {
-                if (done) scheduleOnRN(setCurtain, null);
-              }),
-            ),
-          );
-        }),
-      );
-    });
-    return () => {
-      stop();
-      cancelAnimation(logo);
-      cancelAnimation(curtainOpacity);
-    };
-  }, [curtainOpacity, logo, motionEnabled]);
-
-  const skipIntro = () => {
-    if (curtain !== 'intro') return;
-    tap('light');
-    cancelAnimation(logo);
-    logo.set(1);
-    liftCurtain();
-  };
-
-  const onScroll = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      scrollX.set(event.contentOffset.x);
-    },
-  });
-  // A page becomes current once it is more than half in view, so its scene starts mid-swipe.
-  useAnimatedReaction(
-    () => Math.round(scrollX.get() / Math.max(1, width)),
-    (next, previous) => {
-      if (next === previous) return;
-      scheduleOnRN(setPage, next);
-      // A detent as each page snaps in.
-      if (previous != null) scheduleOnRN(selection);
-    },
-  );
 
   const close = () => {
     markWelcomeSeen(session?.user.id ?? null);
@@ -187,27 +113,7 @@ export function WelcomeScreen() {
       return;
     }
     setSummary(choices ?? null);
-    const prepMs = choices ? 1500 : 700;
-    cancelAnimation(logo);
-    logo.set(0);
-    prep.set(0);
-    curtainOpacity.set(0);
-    setCurtain('outro');
-    curtainOpacity.set(
-      withTiming(1, { duration: 360, easing: CURTAIN_EASE }, (finished) => {
-        if (!finished) return;
-        logo.set(
-          withTiming(1, { duration: LOGO_DRAW_MS, easing: Easing.linear }, (done) => {
-            if (!done) return;
-            prep.set(
-              withTiming(1, { duration: prepMs, easing: Easing.linear }, (ready) => {
-                if (ready) scheduleOnRN(closeAfterOutro);
-              }),
-            );
-          }),
-        );
-      }),
-    );
+    playOutro(choices ? 1500 : 700, closeAfterOutro);
   };
 
   const startSetup = () => {
@@ -218,18 +124,6 @@ export function WelcomeScreen() {
     }
     setPhase('setup');
   };
-
-  const goNext = () => {
-    if (isLast) {
-      startSetup();
-      return;
-    }
-    scrollRef.current?.scrollTo({ x: (page + 1) * width, animated: motionEnabled });
-  };
-
-  const stageTop = insets.top + 48;
-  const stageHeight = Math.round(height * 0.45);
-  const controlsBottom = insets.bottom + 16;
 
   return (
     <View style={[styles.root, { backgroundColor: ink.cinemaBackground }]}>
@@ -243,89 +137,16 @@ export function WelcomeScreen() {
         intensity={isDark ? 1 : 0.65}
       />
       {phase === 'tour' ? (
-        <Animated.View exiting={FadeOut.duration(260)} style={StyleSheet.absoluteFill}>
-        <Animated.ScrollView
-          ref={scrollRef}
-          horizontal
-          pagingEnabled
-          bounces={false}
-          showsHorizontalScrollIndicator={false}
-          onScroll={onScroll}
-          scrollEventThrottle={16}>
-          {SCENE_PAGES.map(({ key, Scene }, index) => (
-            <ScenePage
-              key={key}
-              index={index}
-              title={t(`welcome.pages.${key}.title`)}
-              body={t(`welcome.pages.${key}.body`)}
-              scrollX={scrollX}
-              width={width}
-              height={height}
-              stageTop={stageTop}
-              stageHeight={stageHeight}
-              motionEnabled={motionEnabled}>
-              <Scene
-                active={page === index && curtain === null}
-                width={width}
-                height={stageHeight}
-                motionEnabled={motionEnabled}
-              />
-            </ScenePage>
-          ))}
-          <FeaturesPage
-            index={SCENE_PAGES.length}
-            active={isLast && curtain === null}
-            scrollX={scrollX}
-            width={width}
-            height={height}
-            top={insets.top + 60}
-            motionEnabled={motionEnabled}
-          />
-        </Animated.ScrollView>
-
-        {isLast ? null : (
-          <View style={[styles.skip, { top: insets.top + 6 }]}>
-            <Host matchContents colorScheme={colorScheme}>
-              <Button
-                label={t('welcome.skip')}
-                onPress={() => {
-                tap('light');
-                finish();
-              }}
-                modifiers={[buttonStyle(canUseLiquidGlass() ? 'glass' : 'bordered'), tint(ink.label)]}
-              />
-            </Host>
-          </View>
-        )}
-
-        <View style={[styles.controls, { bottom: controlsBottom }]} pointerEvents="box-none">
-          <PageDots
-            count={PAGE_COUNT}
-            scrollX={scrollX}
-            width={width}
-            color={ink.label}
-            label={t('welcome.pageA11y', { current: page + 1, total: PAGE_COUNT })}
-          />
-          <Host matchContents={{ vertical: true }} colorScheme={colorScheme} style={styles.buttonHost}>
-            <Button
-              onPress={goNext}
-              modifiers={[
-                buttonStyle(canUseLiquidGlass() ? 'glassProminent' : 'borderedProminent'),
-                controlSize('large'),
-                tint(colors.accent),
-              ]}>
-              <SwiftText
-                modifiers={[
-                  font({ design: 'rounded', textStyle: 'headline', weight: 'semibold' }),
-                  foregroundStyle(colors.onAccent),
-                  frame({ maxWidth: Infinity, minHeight: 30 }),
-                ]}>
-                {isLast ? t('welcome.setUp') : t('welcome.next')}
-              </SwiftText>
-            </Button>
-          </Host>
-        </View>
-        </Animated.View>
+        <WelcomeTour
+          scrollX={scrollX}
+          curtain={curtain}
+          motionEnabled={motionEnabled}
+          onSkip={() => {
+            tap('light');
+            finish();
+          }}
+          onSetUp={startSetup}
+        />
       ) : (
         <Animated.View entering={FadeIn.duration(420).delay(120)} style={StyleSheet.absoluteFill}>
           <WelcomeSetup topInset={insets.top} bottomInset={insets.bottom} onDone={(choices) => finish(choices)} />
@@ -347,6 +168,144 @@ export function WelcomeScreen() {
         />
       ) : null}
     </View>
+  );
+}
+
+/**
+ * The swipeable tour pages with Skip, the page dots and the main button. A page's scene plays
+ * only while it is current and the curtain is gone; the last page's button starts set-up.
+ */
+function WelcomeTour({
+  scrollX,
+  curtain,
+  motionEnabled,
+  onSkip,
+  onSetUp,
+}: {
+  scrollX: SharedValue<number>;
+  curtain: WelcomeCurtain;
+  motionEnabled: boolean;
+  onSkip: () => void;
+  onSetUp: () => void;
+}) {
+  const ink = useStageInk();
+  const { t } = useTranslation();
+  const { colors, colorScheme } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const [page, setPage] = useState(0);
+  const isLast = page === PAGE_COUNT - 1;
+
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollX.set(event.contentOffset.x);
+    },
+  });
+  // A page becomes current once it is more than half in view, so its scene starts mid-swipe.
+  useAnimatedReaction(
+    () => Math.round(scrollX.get() / Math.max(1, width)),
+    (next, previous) => {
+      if (next === previous) return;
+      scheduleOnRN(setPage, next);
+      // A detent as each page snaps in.
+      if (previous != null) scheduleOnRN(selection);
+    },
+  );
+
+  const goNext = () => {
+    if (isLast) {
+      onSetUp();
+      return;
+    }
+    scrollRef.current?.scrollTo({ x: (page + 1) * width, animated: motionEnabled });
+  };
+
+  const stageTop = insets.top + 48;
+  const stageHeight = Math.round(height * 0.45);
+  const controlsBottom = insets.bottom + 16;
+
+  return (
+    <Animated.View exiting={FadeOut.duration(260)} style={StyleSheet.absoluteFill}>
+      <Animated.ScrollView
+        ref={scrollRef}
+        horizontal
+        pagingEnabled
+        bounces={false}
+        showsHorizontalScrollIndicator={false}
+        onScroll={onScroll}
+        scrollEventThrottle={16}>
+        {SCENE_PAGES.map(({ key, Scene }, index) => (
+          <ScenePage
+            key={key}
+            index={index}
+            title={t(`welcome.pages.${key}.title`)}
+            body={t(`welcome.pages.${key}.body`)}
+            scrollX={scrollX}
+            width={width}
+            height={height}
+            stageTop={stageTop}
+            stageHeight={stageHeight}
+            motionEnabled={motionEnabled}>
+            <Scene
+              active={page === index && curtain === null}
+              width={width}
+              height={stageHeight}
+              motionEnabled={motionEnabled}
+            />
+          </ScenePage>
+        ))}
+        <FeaturesPage
+          index={SCENE_PAGES.length}
+          active={isLast && curtain === null}
+          scrollX={scrollX}
+          width={width}
+          height={height}
+          top={insets.top + 60}
+          motionEnabled={motionEnabled}
+        />
+      </Animated.ScrollView>
+
+      {isLast ? null : (
+        <View style={[styles.skip, { top: insets.top + 6 }]}>
+          <Host matchContents colorScheme={colorScheme}>
+            <Button
+              label={t('welcome.skip')}
+              onPress={onSkip}
+              modifiers={[buttonStyle(canUseLiquidGlass() ? 'glass' : 'bordered'), tint(ink.label)]}
+            />
+          </Host>
+        </View>
+      )}
+
+      <View style={[styles.controls, { bottom: controlsBottom }]} pointerEvents="box-none">
+        <PageDots
+          count={PAGE_COUNT}
+          scrollX={scrollX}
+          width={width}
+          color={ink.label}
+          label={t('welcome.pageA11y', { current: page + 1, total: PAGE_COUNT })}
+        />
+        <Host matchContents={{ vertical: true }} colorScheme={colorScheme} style={styles.buttonHost}>
+          <Button
+            onPress={goNext}
+            modifiers={[
+              buttonStyle(canUseLiquidGlass() ? 'glassProminent' : 'borderedProminent'),
+              controlSize('large'),
+              tint(colors.accent),
+            ]}>
+            <SwiftText
+              modifiers={[
+                font({ design: 'rounded', textStyle: 'headline', weight: 'semibold' }),
+                foregroundStyle(colors.onAccent),
+                frame({ maxWidth: Infinity, minHeight: 30 }),
+              ]}>
+              {isLast ? t('welcome.setUp') : t('welcome.next')}
+            </SwiftText>
+          </Button>
+        </Host>
+      </View>
+    </Animated.View>
   );
 }
 

@@ -43,7 +43,7 @@ import { NativeChromeIconButton } from '../components/ui/native-chrome-icon-butt
 import { NativeMediaActions } from '../components/ui/native-media-actions';
 import { NativePreviewSendButton } from '../components/ui/native-preview-send-button';
 import PreviewDurationMenu from '../components/ui/preview-duration-menu';
-import { useScreenInsets } from '../hooks/useScreenInsets';
+import { useScreenInsets, type ScreenInsetsResult } from '../hooks/useScreenInsets';
 import { MEDIA_CHROME_HORIZONTAL } from '../theme/safeArea';
 import { useVideoDraft, type VideoSegmentDraft } from '../context/videoDraft';
 import { usePhotoDraft } from '../context/photoDraft';
@@ -61,7 +61,10 @@ import {
   normalizeNixViewDurationSec,
   type NixViewDurationSec,
 } from '../lib/nixViewDuration';
-import { PreviewMarkupTools } from '../components/preview/PreviewMarkupTools';
+import {
+  PreviewMarkupTools,
+  type PreviewMarkupChromeSlots,
+} from '../components/preview/PreviewMarkupTools';
 import { PreviewMarkupHeaderTransition } from '../components/preview/PreviewMarkupHeaderTransition';
 import { PreviewSaveButton } from '../components/preview/PreviewSaveButton';
 import { usePreviewDirectSend } from '../components/preview/usePreviewDirectSend';
@@ -727,62 +730,20 @@ function PreviewVideoMedia({
   );
 }
 
-function PreviewVideoContent({
-  segments,
-  clearDraft,
-  textOverlay,
-  onChangeTextOverlay,
-  drawingOverlay,
-  onChangeDrawingOverlay,
-  onSegmentDimensions,
-  recipientId,
-}: {
-  segments: VideoSegmentDraft[];
-  clearDraft: () => void;
-  textOverlay: MediaTextOverlay | null;
-  onChangeTextOverlay: (next: MediaTextOverlay | null) => void;
-  drawingOverlay: MediaDrawingOverlay | null;
-  onChangeDrawingOverlay: (next: MediaDrawingOverlay | null) => void;
-  onSegmentDimensions: (index: number, width: number, height: number) => void;
-  recipientId?: string;
-}) {
-  const { t } = useTranslation();
-  const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
-  const { colors, isDark } = useAppTheme();
-  const insets = useScreenInsets('mediaChrome');
-  const styles = createStyles(colors);
+type Translate = ReturnType<typeof useTranslation>['t'];
+
+/**
+ * The clip being played: which segment, its ready / first-frame / error / poster state, the audio
+ * session, the active segment's progress and the lazy poster for slow first frames.
+ */
+function usePreviewVideoClips(segments: VideoSegmentDraft[], t: Translate) {
   const [videoState, dispatchVideoState] = useReducer(
     previewVideoReducer,
     initialPreviewVideoState,
   );
-  const [paused, setPaused] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const directSend = usePreviewDirectSend({ isVideo: true, recipientId });
-  const hasEdits = hasPreviewEdits(textOverlay, drawingOverlay);
-  const layersEnabled = supportsMediaFiltersAndStickers();
-  const filterMatrix = nativeFilterMatrix(drawingOverlay?.filter);
   const segmentProgress = useSharedValue(1);
-  const chromeClampTop =
-    insets.topContentInset +
-    VIDEO_PREVIEW_TIMER_HUD_TOP +
-    previewTimerHudContentHeight() +
-    VIDEO_PREVIEW_CLOSE_BELOW_TIMER_GAP +
-    56;
-  const chromeClampBottom = insets.bottomContentInset + 56;
 
   const current = segments[videoState.clipIndex];
-  const mediaViewport = mediaEditingViewport({
-    media: current,
-    viewportWidth,
-    viewportHeight,
-    captureOrientation: current.captureOrientation,
-  });
-  const rotatedStage = Boolean(mediaViewport.rotationDegrees);
-  const textClampTop = rotatedStage ? 48 : Math.max(chromeClampTop, mediaViewport.top);
-  const textClampBottom = rotatedStage
-    ? 48
-    : Math.max(chromeClampBottom, viewportHeight - mediaViewport.top - mediaViewport.height);
-  const stageStyle = mediaStageStyle(mediaViewport);
   const clipKey = `${videoState.clipIndex}:${current.uri}`;
   const videoReady = videoState.readyClipKey === clipKey;
   const videoError = videoState.errorClipKey === clipKey ? videoState.errorMessage : null;
@@ -869,6 +830,89 @@ function PreviewVideoContent({
     };
   }, [current.uri, clipKey, videoState.clipIndex, videoState.firstFrameClipKey]);
 
+  return {
+    videoState,
+    segmentProgress,
+    current,
+    clipKey,
+    videoReady,
+    videoError,
+    poster,
+    firstFrameRendered,
+    activeSegmentMaskStyle,
+    advanceClip,
+    handleVideoReady,
+    handleFirstFrameRender,
+    handleVideoPlaybackError,
+  };
+}
+
+function PreviewVideoContent({
+  segments,
+  clearDraft,
+  textOverlay,
+  onChangeTextOverlay,
+  drawingOverlay,
+  onChangeDrawingOverlay,
+  onSegmentDimensions,
+  recipientId,
+}: {
+  segments: VideoSegmentDraft[];
+  clearDraft: () => void;
+  textOverlay: MediaTextOverlay | null;
+  onChangeTextOverlay: (next: MediaTextOverlay | null) => void;
+  drawingOverlay: MediaDrawingOverlay | null;
+  onChangeDrawingOverlay: (next: MediaDrawingOverlay | null) => void;
+  onSegmentDimensions: (index: number, width: number, height: number) => void;
+  recipientId?: string;
+}) {
+  const { t } = useTranslation();
+  const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
+  const { colors, isDark } = useAppTheme();
+  const insets = useScreenInsets('mediaChrome');
+  const styles = createStyles(colors);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const directSend = usePreviewDirectSend({ isVideo: true, recipientId });
+  const {
+    videoState,
+    segmentProgress,
+    current,
+    clipKey,
+    videoReady,
+    videoError,
+    poster,
+    firstFrameRendered,
+    activeSegmentMaskStyle,
+    advanceClip,
+    handleVideoReady,
+    handleFirstFrameRender,
+    handleVideoPlaybackError,
+  } = usePreviewVideoClips(segments, t);
+  const hasEdits = hasPreviewEdits(textOverlay, drawingOverlay);
+  const layersEnabled = supportsMediaFiltersAndStickers();
+  const filterMatrix = nativeFilterMatrix(drawingOverlay?.filter);
+  const chromeClampTop =
+    insets.topContentInset +
+    VIDEO_PREVIEW_TIMER_HUD_TOP +
+    previewTimerHudContentHeight() +
+    VIDEO_PREVIEW_CLOSE_BELOW_TIMER_GAP +
+    56;
+  const chromeClampBottom = insets.bottomContentInset + 56;
+
+  const mediaViewport = mediaEditingViewport({
+    media: current,
+    viewportWidth,
+    viewportHeight,
+    captureOrientation: current.captureOrientation,
+  });
+  const rotatedStage = Boolean(mediaViewport.rotationDegrees);
+  const textClampTop = rotatedStage ? 48 : Math.max(chromeClampTop, mediaViewport.top);
+  const textClampBottom = rotatedStage
+    ? 48
+    : Math.max(chromeClampBottom, viewportHeight - mediaViewport.top - mediaViewport.height);
+  const stageStyle = mediaStageStyle(mediaViewport);
+
   return (
     <View style={styles.container}>
       <StatusBar style="light" hidden={false} />
@@ -924,110 +968,209 @@ function PreviewVideoContent({
           segments.length > 1 && videoReady && !videoError ? advanceClip : undefined
         }
         tapMediaA11yLabel={t('preview.nextSegmentA11y')}
-        renderChrome={({ normalTools, drawingHeader, isTextEditing, isDrawing }) => (
-          <View
-            style={[
-              styles.overlay,
-              styles.overlayVideoChrome,
-              {
-                paddingTop:
-                  insets.topContentInset +
-                  VIDEO_PREVIEW_TIMER_HUD_TOP +
-                  previewTimerHudContentHeight() +
-                  VIDEO_PREVIEW_CLOSE_BELOW_TIMER_GAP,
-                paddingBottom: insets.bottomContentInset,
-                paddingLeft: MEDIA_CHROME_HORIZONTAL + insets.left,
-                paddingRight: MEDIA_CHROME_HORIZONTAL + insets.right,
-              },
-            ]}
-            pointerEvents="box-none">
-            <PreviewMarkupHeaderTransition
-              isDrawing={isDrawing}
-              isTextEditing={isTextEditing}
-              drawingHeader={drawingHeader}
-              normalHeader={
-                <>
-                  <View style={styles.topLeftCluster}>
-                    <NativeChromeIconButton
-                      name="close"
-                      accessibilityLabel={t('preview.discardRecordingA11y')}
-                      onPress={() => confirmDiscardPreview(hasEdits, clearDraft)}
-                      disabled={directSend.isSending}
-                      backgroundColor={colors.cameraControlBackground}
-                      tintColor={colors.cameraControlTint}
-                      chromeVariant="glass"
-                    />
-                    <NativeChromeIconButton
-                      name={paused ? 'playFill' : 'pauseFill'}
-                      accessibilityLabel={paused ? t('preview.playA11y') : t('preview.pauseA11y')}
-                      onPress={() => setPaused((value) => !value)}
-                      disabled={Boolean(videoError)}
-                      backgroundColor={colors.cameraControlBackground}
-                      tintColor={colors.cameraControlTint}
-                      chromeVariant="glass"
-                    />
-                    <NativeChromeIconButton
-                      name={muted ? 'speakerOff' : 'speakerOn'}
-                      accessibilityLabel={muted ? t('preview.unmuteA11y') : t('preview.muteA11y')}
-                      onPress={() => setMuted((value) => !value)}
-                      disabled={Boolean(videoError)}
-                      backgroundColor={colors.cameraControlBackground}
-                      tintColor={colors.cameraControlTint}
-                      chromeVariant="glass"
-                    />
-                  </View>
-                  {normalTools}
-                </>
-              }
-            />
-            <PreviewBackGestureGate
-              enabled={!hasEdits && !isDrawing && !isTextEditing && !directSend.isSending}
-            />
-
-            <LayoutAnimationConfig skipEntering>
-              {!isDrawing ? (
-                <Animated.View
-                  entering={bottomControlsSlideIn}
-                  exiting={bottomControlsSlideOut}
-                  style={styles.bottomControls}
-                  pointerEvents={isTextEditing ? 'none' : 'auto'}>
-                  <PreviewSaveButton
-                    colors={colors}
-                    disabled={directSend.isSending}
-                    onSave={() =>
-                      saveLocalMediaToGallery({
-                        source: 'preview',
-                        uris: segments.map((segment) => segment.uri),
-                        mediaType: 'video',
-                        segmentCount: segments.length,
-                        textOverlay: normalizeMediaTextOverlay(textOverlay),
-                        drawingOverlay: normalizeMediaDrawingOverlay(drawingOverlay),
-                        viewportWidth: mediaViewport.width,
-                        viewportHeight: mediaViewport.height,
-                      })
-                    }
-                  />
-                  <View style={styles.sendButtonSlot}>
-                    <PreviewSendControls
-                      recipient={directSend.recipient}
-                      isSending={directSend.isSending}
-                      // Same duration as the send-to sheet uses for video (no picker on clips).
-                      onSendToRecipient={() =>
-                        directSend.sendToRecipient(normalizeNixViewDurationSec(undefined))
-                      }
-                      onOpenSendTo={() => openSendToVideo(recipientId)}
-                      sendToA11y={t('preview.sendRecordingA11y')}
-                      colors={colors}
-                    />
-                  </View>
-                </Animated.View>
-              ) : (
-                <View />
-              )}
-            </LayoutAnimationConfig>
-          </View>
+        renderChrome={(slots) => (
+          <PreviewVideoChrome
+            slots={slots}
+            styles={styles}
+            insets={insets}
+            hasEdits={hasEdits}
+            clearDraft={clearDraft}
+            directSend={directSend}
+            paused={paused}
+            onTogglePaused={() => setPaused((value) => !value)}
+            muted={muted}
+            onToggleMuted={() => setMuted((value) => !value)}
+            videoError={videoError}
+            segments={segments}
+            textOverlay={textOverlay}
+            drawingOverlay={drawingOverlay}
+            mediaViewport={mediaViewport}
+            recipientId={recipientId}
+          />
         )}
       />
+    </View>
+  );
+}
+
+/** Close / play-pause / mute in the top-left corner of the video preview. */
+function PreviewVideoPlaybackButtons({
+  hasEdits,
+  clearDraft,
+  isSending,
+  paused,
+  onTogglePaused,
+  muted,
+  onToggleMuted,
+  videoError,
+  styles,
+}: {
+  hasEdits: boolean;
+  clearDraft: () => void;
+  isSending: boolean;
+  paused: boolean;
+  onTogglePaused: () => void;
+  muted: boolean;
+  onToggleMuted: () => void;
+  videoError: string | null;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  const { t } = useTranslation();
+  const { colors } = useAppTheme();
+  return (
+    <View style={styles.topLeftCluster}>
+      <NativeChromeIconButton
+        name="close"
+        accessibilityLabel={t('preview.discardRecordingA11y')}
+        onPress={() => confirmDiscardPreview(hasEdits, clearDraft)}
+        disabled={isSending}
+        backgroundColor={colors.cameraControlBackground}
+        tintColor={colors.cameraControlTint}
+        chromeVariant="glass"
+      />
+      <NativeChromeIconButton
+        name={paused ? 'playFill' : 'pauseFill'}
+        accessibilityLabel={paused ? t('preview.playA11y') : t('preview.pauseA11y')}
+        onPress={onTogglePaused}
+        disabled={Boolean(videoError)}
+        backgroundColor={colors.cameraControlBackground}
+        tintColor={colors.cameraControlTint}
+        chromeVariant="glass"
+      />
+      <NativeChromeIconButton
+        name={muted ? 'speakerOff' : 'speakerOn'}
+        accessibilityLabel={muted ? t('preview.unmuteA11y') : t('preview.muteA11y')}
+        onPress={onToggleMuted}
+        disabled={Boolean(videoError)}
+        backgroundColor={colors.cameraControlBackground}
+        tintColor={colors.cameraControlTint}
+        chromeVariant="glass"
+      />
+    </View>
+  );
+}
+
+/** The video preview's chrome around the markup tools: header buttons, Save and Send. */
+function PreviewVideoChrome({
+  slots: { normalTools, drawingHeader, isTextEditing, isDrawing },
+  styles,
+  insets,
+  hasEdits,
+  clearDraft,
+  directSend,
+  paused,
+  onTogglePaused,
+  muted,
+  onToggleMuted,
+  videoError,
+  segments,
+  textOverlay,
+  drawingOverlay,
+  mediaViewport,
+  recipientId,
+}: {
+  slots: PreviewMarkupChromeSlots;
+  styles: ReturnType<typeof createStyles>;
+  insets: ScreenInsetsResult;
+  hasEdits: boolean;
+  clearDraft: () => void;
+  directSend: ReturnType<typeof usePreviewDirectSend>;
+  paused: boolean;
+  onTogglePaused: () => void;
+  muted: boolean;
+  onToggleMuted: () => void;
+  videoError: string | null;
+  segments: VideoSegmentDraft[];
+  textOverlay: MediaTextOverlay | null;
+  drawingOverlay: MediaDrawingOverlay | null;
+  mediaViewport: MediaViewport;
+  recipientId?: string;
+}) {
+  const { t } = useTranslation();
+  const { colors } = useAppTheme();
+  return (
+    <View
+      style={[
+        styles.overlay,
+        styles.overlayVideoChrome,
+        {
+          paddingTop:
+            insets.topContentInset +
+            VIDEO_PREVIEW_TIMER_HUD_TOP +
+            previewTimerHudContentHeight() +
+            VIDEO_PREVIEW_CLOSE_BELOW_TIMER_GAP,
+          paddingBottom: insets.bottomContentInset,
+          paddingLeft: MEDIA_CHROME_HORIZONTAL + insets.left,
+          paddingRight: MEDIA_CHROME_HORIZONTAL + insets.right,
+        },
+      ]}
+      pointerEvents="box-none">
+      <PreviewMarkupHeaderTransition
+        isDrawing={isDrawing}
+        isTextEditing={isTextEditing}
+        drawingHeader={drawingHeader}
+        normalHeader={
+          <>
+            <PreviewVideoPlaybackButtons
+              hasEdits={hasEdits}
+              clearDraft={clearDraft}
+              isSending={directSend.isSending}
+              paused={paused}
+              onTogglePaused={onTogglePaused}
+              muted={muted}
+              onToggleMuted={onToggleMuted}
+              videoError={videoError}
+              styles={styles}
+            />
+            {normalTools}
+          </>
+        }
+      />
+      <PreviewBackGestureGate
+        enabled={!hasEdits && !isDrawing && !isTextEditing && !directSend.isSending}
+      />
+
+      <LayoutAnimationConfig skipEntering>
+        {!isDrawing ? (
+          <Animated.View
+            entering={bottomControlsSlideIn}
+            exiting={bottomControlsSlideOut}
+            style={styles.bottomControls}
+            pointerEvents={isTextEditing ? 'none' : 'auto'}>
+            <PreviewSaveButton
+              colors={colors}
+              disabled={directSend.isSending}
+              onSave={() =>
+                saveLocalMediaToGallery({
+                  source: 'preview',
+                  uris: segments.map((segment) => segment.uri),
+                  mediaType: 'video',
+                  segmentCount: segments.length,
+                  textOverlay: normalizeMediaTextOverlay(textOverlay),
+                  drawingOverlay: normalizeMediaDrawingOverlay(drawingOverlay),
+                  viewportWidth: mediaViewport.width,
+                  viewportHeight: mediaViewport.height,
+                })
+              }
+            />
+            <View style={styles.sendButtonSlot}>
+              <PreviewSendControls
+                recipient={directSend.recipient}
+                isSending={directSend.isSending}
+                // Same duration as the send-to sheet uses for video (no picker on clips).
+                onSendToRecipient={() =>
+                  directSend.sendToRecipient(normalizeNixViewDurationSec(undefined))
+                }
+                onOpenSendTo={() => openSendToVideo(recipientId)}
+                sendToA11y={t('preview.sendRecordingA11y')}
+                colors={colors}
+              />
+            </View>
+          </Animated.View>
+        ) : (
+          <View />
+        )}
+      </LayoutAnimationConfig>
     </View>
   );
 }

@@ -482,32 +482,82 @@ function MessageLeadingSwipeActions({
   onToggleMute: () => void;
   t: Translate;
 }) {
-  const { colors } = useAppTheme();
   const upload = row.upload;
   const primaryUploadAction = selectPrimaryUploadAction(upload);
 
   // A row that is still sending keeps its upload controls on the leading edge.
   if (upload && (primaryUploadAction || upload.actions.cancelJobIds.length > 0)) {
     return (
-      <SwipeActions.Actions edge="leading" allowsFullSwipe={false}>
-        {primaryUploadAction ? (
-          <Button
-            label={uploadActionLabel(primaryUploadAction, t)}
-            onPress={() => onUploadAction(primaryUploadAction)}
-            modifiers={[tint(primaryUploadAction === 'retry' ? colors.warning : colors.systemBlue)]}
-          />
-        ) : null}
-        {upload.actions.cancelJobIds.length > 0 ? (
-          <Button
-            label={t('inbox.uploadCancel')}
-            onPress={() => onUploadAction('cancel')}
-            modifiers={[tint(colors.destructive)]}
-          />
-        ) : null}
-      </SwipeActions.Actions>
+      <MessageUploadSwipeActions
+        primaryUploadAction={primaryUploadAction}
+        canCancel={upload.actions.cancelJobIds.length > 0}
+        onUploadAction={onUploadAction}
+        t={t}
+      />
     );
   }
 
+  return (
+    <MessageQuickSwipeActions
+      pinned={pinned}
+      muted={muted}
+      menu={menu}
+      onTogglePin={onTogglePin}
+      onToggleMute={onToggleMute}
+      t={t}
+    />
+  );
+}
+
+function MessageUploadSwipeActions({
+  primaryUploadAction,
+  canCancel,
+  onUploadAction,
+  t,
+}: {
+  primaryUploadAction: UploadRowAction | null;
+  canCancel: boolean;
+  onUploadAction: (action: UploadRowAction) => void;
+  t: Translate;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <SwipeActions.Actions edge="leading" allowsFullSwipe={false}>
+      {primaryUploadAction ? (
+        <Button
+          label={uploadActionLabel(primaryUploadAction, t)}
+          onPress={() => onUploadAction(primaryUploadAction)}
+          modifiers={[tint(primaryUploadAction === 'retry' ? colors.warning : colors.systemBlue)]}
+        />
+      ) : null}
+      {canCancel ? (
+        <Button
+          label={t('inbox.uploadCancel')}
+          onPress={() => onUploadAction('cancel')}
+          modifiers={[tint(colors.destructive)]}
+        />
+      ) : null}
+    </SwipeActions.Actions>
+  );
+}
+
+/** Pin and mute on the leading edge, when the row's menu offers them. */
+function MessageQuickSwipeActions({
+  pinned,
+  muted,
+  menu,
+  onTogglePin,
+  onToggleMute,
+  t,
+}: {
+  pinned: boolean;
+  muted: boolean;
+  menu: InboxRowMenu;
+  onTogglePin: () => void;
+  onToggleMute: () => void;
+  t: Translate;
+}) {
+  const { colors } = useAppTheme();
   if (!menu.pin && !menu.mute) return null;
   return (
     <SwipeActions.Actions edge="leading" allowsFullSwipe={false}>

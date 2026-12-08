@@ -5,6 +5,17 @@ export function paramFirst(value: string | string[] | undefined): string | undef
   return value;
 }
 
+/**
+ * The chat a camera opened from a chat's camera button should return to. Only the literal
+ * `returnTo=chat` together with a recipient counts; anything else from the URL is ignored.
+ */
+export function validChatReturnPeerId(
+  returnTo: string | string[] | undefined,
+  presetRecipientId: string | null,
+): string | null {
+  return paramFirst(returnTo) === 'chat' ? presetRecipientId : null;
+}
+
 export function decodeParamUri(value: string | undefined): string | undefined {
   if (!value) return undefined;
   try {

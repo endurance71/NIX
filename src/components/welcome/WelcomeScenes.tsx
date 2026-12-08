@@ -35,10 +35,10 @@ const MEMORY_TILES = {
 const OLA_FACE = require('../../../assets/onboarding/chat-face.jpg') as ImageSource;
 
 /** The friends a shot is sent to in the capture scene. */
-const FRIEND_AVATARS = [
-  require('../../../assets/onboarding/avatar-o.jpg') as ImageSource,
-  require('../../../assets/onboarding/avatar-k.jpg') as ImageSource,
-  require('../../../assets/onboarding/avatar-m.jpg') as ImageSource,
+const FRIEND_AVATARS: readonly { id: string; photo: ImageSource }[] = [
+  { id: 'o', photo: require('../../../assets/onboarding/avatar-o.jpg') as ImageSource },
+  { id: 'k', photo: require('../../../assets/onboarding/avatar-k.jpg') as ImageSource },
+  { id: 'm', photo: require('../../../assets/onboarding/avatar-m.jpg') as ImageSource },
 ];
 
 const APP_ICON = require('../../../assets/brand/app/ios-light.png') as ImageSource;
@@ -121,14 +121,14 @@ export function WelcomeScene({ active, width, height, motionEnabled }: SceneProp
   const cardW = Math.min(width * 0.42, height * 0.36);
   const cardH = cardW * 1.36;
   const cards = [
-    { photo: WELCOME_PHOTOS.memories, x: -width * 0.25, rotate: -11, delay: 0.1, z: 1 },
-    { photo: WELCOME_PHOTOS.capture, x: width * 0.25, rotate: 11, delay: 0.14, z: 1 },
-    { photo: WELCOME_PHOTOS.welcome, x: 0, rotate: 0, delay: 0.06, z: 2 },
+    { id: 'memories', photo: WELCOME_PHOTOS.memories, x: -width * 0.25, rotate: -11, delay: 0.1, z: 1 },
+    { id: 'capture', photo: WELCOME_PHOTOS.capture, x: width * 0.25, rotate: 11, delay: 0.14, z: 1 },
+    { id: 'welcome', photo: WELCOME_PHOTOS.welcome, x: 0, rotate: 0, delay: 0.06, z: 2 },
   ];
   return (
     <View style={[styles.stage, { width, height }]}>
-      {cards.map((card, index) => (
-        <FanCard key={index} t={t} cardW={cardW} cardH={cardH} {...card} phase={index} />
+      {cards.map(({ id, ...card }, index) => (
+        <FanCard key={id} t={t} cardW={cardW} cardH={cardH} {...card} phase={index} />
       ))}
       <FloatingEmoji t={t} glyph="❤️" x={-width * 0.22} start={0.38} y={-cardH * 0.2} />
       <FloatingEmoji t={t} glyph="🔥" x={width * 0.24} start={0.52} y={-cardH * 0.1} />
@@ -301,9 +301,9 @@ export function CaptureScene({ active, width, height, motionEnabled }: SceneProp
         </Animated.View>
       </View>
       <Animated.View style={[styles.sendRow, { right: width * 0.04, top: height * 0.5 }, sendRow]}>
-        {FRIEND_AVATARS.map((photo, index) => (
-          <View key={index} style={index > 0 ? styles.avatarOverlap : undefined}>
-            <Avatar photo={photo} size={34} />
+        {FRIEND_AVATARS.map((friend, index) => (
+          <View key={friend.id} style={index > 0 ? styles.avatarOverlap : undefined}>
+            <Avatar photo={friend.photo} size={34} />
           </View>
         ))}
       </Animated.View>
@@ -409,7 +409,10 @@ export function EphemeralScene({ active, width, height, motionEnabled }: ScenePr
 
 // #region 4. Chat: bubbles, a voice message, a Tapback and a reply
 
-const WAVE_BARS = [0.45, 0.8, 0.55, 1, 0.7, 0.4, 0.9, 0.6, 0.35, 0.75, 0.5, 0.85, 0.45, 0.6];
+/** The voice message's bar heights, left to right; a bar is named by its slot (the bars never move). */
+const WAVE_BARS: readonly { id: string; level: number }[] = [
+  0.45, 0.8, 0.55, 1, 0.7, 0.4, 0.9, 0.6, 0.35, 0.75, 0.5, 0.85, 0.45, 0.6,
+].map((level, slot) => ({ id: `bar-${slot}`, level }));
 
 // Each bubble arriving, the Tapback, and the reply.
 const CHAT_BEATS: readonly SceneBeat[] = [
@@ -522,8 +525,8 @@ function VoiceWave({ t, color, accent }: { t: SharedValue<number>; color: string
     <View style={styles.voice}>
       <Icon name="playFill" size={13} color={color} />
       <View style={styles.wave}>
-        {WAVE_BARS.map((level, index) => (
-          <WaveBar key={index} t={t} level={level} index={index} color={color} accent={accent} />
+        {WAVE_BARS.map((bar, index) => (
+          <WaveBar key={bar.id} t={t} level={bar.level} index={index} color={color} accent={accent} />
         ))}
       </View>
     </View>
@@ -543,9 +546,10 @@ function WaveBar({
   color: string;
   accent: string;
 }) {
+  const count = WAVE_BARS.length;
   // Playback sweeps across the bars; the bars still ahead of it breathe.
   const style = useAnimatedStyle(() => {
-    const played = seg(t.get(), 0.38, 0.58) * WAVE_BARS.length > index;
+    const played = seg(t.get(), 0.38, 0.58) * count > index;
     const pulse = 0.8 + 0.2 * Math.sin((t.get() * 9 + index * 0.4) * Math.PI * 2);
     return {
       backgroundColor: played ? accent : color,
@@ -581,16 +585,16 @@ function TypingDot({ t, index }: { t: SharedValue<number>; index: number }) {
 
 const GRID = 3;
 // Nine different moments; the centre one (ZOOM_CELL) opens full size, so it is a full scene photo.
-const GRID_PHOTOS = [
-  MEMORY_TILES.coffee,
-  WELCOME_PHOTOS.welcome,
-  MEMORY_TILES.dog,
-  MEMORY_TILES.skate,
-  WELCOME_PHOTOS.memories,
-  MEMORY_TILES.hike,
-  MEMORY_TILES.cake,
-  MEMORY_TILES.city,
-  OLA_FACE,
+const GRID_PHOTOS: readonly { id: string; photo: ImageSource }[] = [
+  { id: 'coffee', photo: MEMORY_TILES.coffee },
+  { id: 'welcome', photo: WELCOME_PHOTOS.welcome },
+  { id: 'dog', photo: MEMORY_TILES.dog },
+  { id: 'skate', photo: MEMORY_TILES.skate },
+  { id: 'memories', photo: WELCOME_PHOTOS.memories },
+  { id: 'hike', photo: MEMORY_TILES.hike },
+  { id: 'cake', photo: MEMORY_TILES.cake },
+  { id: 'city', photo: MEMORY_TILES.city },
+  { id: 'ola', photo: OLA_FACE },
 ];
 const ZOOM_CELL = 4;
 
@@ -621,12 +625,12 @@ export function MemoriesScene({ active, width, height, motionEnabled }: ScenePro
   return (
     <View style={[styles.stage, { width, height }]}>
       <View style={{ width: gridSize, height: gridSize }}>
-        {GRID_PHOTOS.map((photo, index) => (
+        {GRID_PHOTOS.map((tile, index) => (
           <GridCell
-            key={index}
+            key={tile.id}
             t={t}
             index={index}
-            photo={photo}
+            photo={tile.photo}
             cell={cell}
             gap={gap}
             gridSize={gridSize}
