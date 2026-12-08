@@ -4,7 +4,14 @@
 > Dated sprint plans and audit snapshots are historical evidence and must link
 > here instead of presenting their old binary state as current.
 
-## App Review candidate — 1.0.13 (17), 2026-11-11
+## Released — 1.0.13 (17), 2026-12-08
+
+**Approved by App Review and released 2026-12-08.** The submission `8db797c3…` is COMPLETE, and the version was
+PENDING_DEVELOPER_RELEASE because its release type is MANUAL. At the owner's request it was released through the ASC
+API (`appStoreVersionReleaseRequests`), after a check that the version was 1.0.13 in PENDING_DEVELOPER_RELEASE. The
+version is now **READY_FOR_SALE / READY_FOR_DISTRIBUTION** in 174 countries and regions; China mainland is not among
+them (see below). The App Review freeze is over, but an OTA to `production` still goes to every user, so publish one
+only after the owner confirms. Next release: branch `expo-58` as 1.1.0, built with a local Xcode Archive.
 
 **Rejected 2026-11-24, Guideline 2.1(a) — Information Needed** (build 17, iPad Air 11-inch (M3)): Apple could not
 access the app and asked for demo accounts with pre-populated content. The reviewer signed in to demo account A at
