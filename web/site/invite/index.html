@@ -36,10 +36,11 @@
             </g>
           </svg></div>
         <h2 data-pl="Prywatne zaproszenie NiX" data-en="Private NiX invitation">Prywatne zaproszenie NiX</h2>
-        <p data-pl="Zainstaluj NiX, a następnie ponownie otwórz ten link, aby bezpiecznie zobaczyć, kto Cię zaprosił."
-           data-en="Install NiX, then open this invitation link again to securely preview who invited you.">Zainstaluj NiX, a następnie ponownie otwórz ten link, aby bezpiecznie zobaczyć, kto Cię zaprosił.</p>
+        <p data-pl="Masz NiX? Dotknij „Otwórz w NiX”. Jeśli nie, zainstaluj aplikację i ponownie otwórz ten link, aby bezpiecznie zobaczyć, kto Cię zaprosił."
+           data-en="Have NiX? Tap “Open in NiX”. If not, install the app, then open this invitation link again to securely preview who invited you.">Masz NiX? Dotknij „Otwórz w NiX”. Jeśli nie, zainstaluj aplikację i ponownie otwórz ten link, aby bezpiecznie zobaczyć, kto Cię zaprosił.</p>
         <div class="actions">
-          <a class="button primary" href="https://apps.apple.com/app/id6791332379" data-pl="Otwórz App Store" data-en="Open App Store">Otwórz App Store</a>
+          <a class="button primary" id="open-app" hidden data-pl="Otwórz w NiX" data-en="Open in NiX">Otwórz w NiX</a>
+          <a class="button" id="app-store" href="https://apps.apple.com/app/id6791332379" data-pl="Pobierz z App Store" data-en="Get it on the App Store">Pobierz z App Store</a>
         </div>
         <p class="fine" data-pl="Ta strona nie ujawnia osoby zapraszającej i nie zapisuje tokenu zaproszenia." data-en="This page does not reveal the inviter and does not store the invitation token.">Ta strona nie ujawnia osoby zapraszającej i nie zapisuje tokenu zaproszenia.</p>
         <p class="fine"><a href="/privacy/" data-pl="Polityka prywatności" data-en="Privacy Policy">Polityka prywatności</a> · <a href="/terms/" data-pl="Regulamin" data-en="Terms">Regulamin</a></p>
@@ -47,6 +48,14 @@
     </main>
     <script>
       (function () {
+        var match = location.pathname.match(/^[/]invite[/]([A-Za-z0-9_-]{16,256})[/]?$/);
+        if (match) {
+          var button = document.getElementById('open-app');
+          button.href = 'nix://friend-invite?token=' + match[1];
+          button.hidden = false;
+        } else {
+          document.getElementById('app-store').classList.add('primary');
+        }
         if ((navigator.language || '').toLowerCase().startsWith('pl')) return;
         document.documentElement.lang = 'en';
         document.title = 'NiX — private invitation';

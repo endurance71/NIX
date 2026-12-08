@@ -594,7 +594,10 @@ function authConfirm() {
 // Landing of a friend invite link (https://nix.shipapp.pl/invite/<token>, src/lib/friendInvite.ts).
 // With NiX installed iOS opens the app straight away (the AASA below); this page is for everyone
 // else and for link previews (the share sheet, Messages), which read its title, description and
-// image. The token stays in the URL handled by the browser; the page never reads or stores it.
+// image. When the universal link does not fire (Apple's CDN has not fetched the AASA yet, or the link
+// was opened from a browser), the page turns the path into nix://friend-invite?token=<token>
+// (src/lib/friendInvite.ts) for the „Otwórz w NiX” button. The token stays in the address bar, because
+// after installing NiX the person opens this same link again; the page never stores or sends it.
 function invite() {
   return `<!doctype html>
 <html lang="pl">
@@ -623,10 +626,11 @@ function invite() {
       <section class="final not-found">
         <div class="final-icon">${mark('rise-invite')}</div>
         <h2 data-pl="Prywatne zaproszenie NiX" data-en="Private NiX invitation">Prywatne zaproszenie NiX</h2>
-        <p data-pl="Zainstaluj NiX, a następnie ponownie otwórz ten link, aby bezpiecznie zobaczyć, kto Cię zaprosił."
-           data-en="Install NiX, then open this invitation link again to securely preview who invited you.">Zainstaluj NiX, a następnie ponownie otwórz ten link, aby bezpiecznie zobaczyć, kto Cię zaprosił.</p>
+        <p data-pl="Masz NiX? Dotknij „Otwórz w NiX”. Jeśli nie, zainstaluj aplikację i ponownie otwórz ten link, aby bezpiecznie zobaczyć, kto Cię zaprosił."
+           data-en="Have NiX? Tap “Open in NiX”. If not, install the app, then open this invitation link again to securely preview who invited you.">Masz NiX? Dotknij „Otwórz w NiX”. Jeśli nie, zainstaluj aplikację i ponownie otwórz ten link, aby bezpiecznie zobaczyć, kto Cię zaprosił.</p>
         <div class="actions">
-          <a class="button primary" href="https://apps.apple.com/app/id6791332379" data-pl="Otwórz App Store" data-en="Open App Store">Otwórz App Store</a>
+          <a class="button primary" id="open-app" hidden data-pl="Otwórz w NiX" data-en="Open in NiX">Otwórz w NiX</a>
+          <a class="button" id="app-store" href="https://apps.apple.com/app/id6791332379" data-pl="Pobierz z App Store" data-en="Get it on the App Store">Pobierz z App Store</a>
         </div>
         <p class="fine" data-pl="Ta strona nie ujawnia osoby zapraszającej i nie zapisuje tokenu zaproszenia." data-en="This page does not reveal the inviter and does not store the invitation token.">Ta strona nie ujawnia osoby zapraszającej i nie zapisuje tokenu zaproszenia.</p>
         <p class="fine"><a href="/privacy/" data-pl="Polityka prywatności" data-en="Privacy Policy">Polityka prywatności</a> · <a href="/terms/" data-pl="Regulamin" data-en="Terms">Regulamin</a></p>
@@ -634,6 +638,14 @@ function invite() {
     </main>
     <script>
       (function () {
+        var match = location.pathname.match(/^[/]invite[/]([A-Za-z0-9_-]{16,256})[/]?$/);
+        if (match) {
+          var button = document.getElementById('open-app');
+          button.href = 'nix://friend-invite?token=' + match[1];
+          button.hidden = false;
+        } else {
+          document.getElementById('app-store').classList.add('primary');
+        }
         if ((navigator.language || '').toLowerCase().startsWith('pl')) return;
         document.documentElement.lang = 'en';
         document.title = 'NiX — private invitation';
