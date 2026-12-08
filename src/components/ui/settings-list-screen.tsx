@@ -6,7 +6,7 @@ import { frame, refreshable, scrollEdgeEffectStyle } from '@expo/ui/swift-ui/mod
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { AppHost } from './app-host';
 import { OfflineStatusBanner } from '../auth/OfflineStatusBanner';
-import { useAuth } from '../../hooks/useAuth';
+import { useConnectionBanner } from '../../hooks/useConnectionBanner';
 import { useTranslation } from 'react-i18next';
 
 type SettingsListScreenProps = PropsWithChildren<{
@@ -16,7 +16,7 @@ type SettingsListScreenProps = PropsWithChildren<{
 
 export function SettingsListScreen({ children, loading, onRefresh }: SettingsListScreenProps) {
   const { colors, statusBarStyle } = useAppTheme();
-  const { isOfflineAuthenticated } = useAuth();
+  const connectionBannerVisible = useConnectionBanner() !== null;
   const { t } = useTranslation();
 
   if (loading) {
@@ -41,7 +41,7 @@ export function SettingsListScreen({ children, loading, onRefresh }: SettingsLis
           scrollEdgeEffectStyle('soft'),
           ...(onRefresh ? [refreshable(onRefresh)] : []),
         ]}>
-        {isOfflineAuthenticated ? (
+        {connectionBannerVisible ? (
           <FieldGroup.Section>
             <FieldGroup.SectionHeader>
               <RNHostView matchContents>

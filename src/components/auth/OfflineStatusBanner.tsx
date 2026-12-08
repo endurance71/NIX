@@ -1,6 +1,6 @@
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useAuth } from '../../hooks/useAuth';
+import { useConnectionBanner } from '../../hooks/useConnectionBanner';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { AppIcon } from '../ui/app-icon';
 import { radius } from '../../theme/radius';
@@ -14,12 +14,15 @@ export function OfflineStatusBanner({
   compact?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { isOfflineAuthenticated } = useAuth();
+  const banner = useConnectionBanner();
   const { colors } = useAppTheme();
   const { t } = useTranslation();
-  if (!isOfflineAuthenticated) return null;
+  if (!banner) return null;
 
-  const label = t(compact ? 'root.offlineCompact' : 'root.offlineCachedBanner');
+  const connecting = banner === 'connecting';
+  const label = connecting
+    ? t(compact ? 'root.connectingCompact' : 'root.connectingCachedBanner')
+    : t(compact ? 'root.offlineCompact' : 'root.offlineCachedBanner');
   return (
     <View
       accessible
@@ -34,7 +37,11 @@ export function OfflineStatusBanner({
         },
         style,
       ]}>
-      <AppIcon name="warning" size={compact ? 14 : 16} color={colors.accentText} />
+      {connecting ? (
+        <ActivityIndicator size="small" color={colors.accentText} />
+      ) : (
+        <AppIcon name="warning" size={compact ? 14 : 16} color={colors.accentText} />
+      )}
       <Text
         maxFontSizeMultiplier={1.4}
         numberOfLines={compact ? 1 : undefined}
