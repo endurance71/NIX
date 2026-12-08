@@ -4,6 +4,25 @@
 > Dated sprint plans and audit snapshots are historical evidence and must link
 > here instead of presenting their old binary state as current.
 
+## TestFlight — 1.1.0 (18), runtime 1.1.0
+
+Build 18 (local Archive from `7b55724`, the code `main` got in PR #60) is in TestFlight (NiX Internal QA and Team
+(Expo)). OTAs from `main` now target **runtime 1.1.0**: they reach only build 18, not App Store users on 1.0.13.
+
+First OTA for runtime 1.1.0 (2026-12-08): update group `3e5689c0-2d6a-4634-a5a8-b6b50f6e248c`, channel `production`,
+environment `production`, iOS only, source `428f631` (`main` at `20f86c5` + PR #61, published before the merge at the
+owner's request). Fewer false "offline" banners:
+
+- reachability probes `/auth/v1/health` instead of Google;
+- 2 s debounce when there is no link, 12 s when only the probe fails;
+- recent Supabase responses outrank the probe;
+- the debounce restarts on resume;
+- session verification retries with backoff while online.
+
+Checked before publishing: lint, typecheck, 1188 tests, `check:ios-config`, `check:release-env`. The EAS `production`
+anon key matches the local `.env`. Not yet checked on a device. **Merge PR #61 before the next OTA from `main`**, or
+the next update drops this fix.
+
 ## Released — 1.0.13 (17), 2026-12-08
 
 **Approved by App Review and released 2026-12-08.** The submission `8db797c3…` is COMPLETE, and the version was

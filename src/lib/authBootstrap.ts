@@ -65,6 +65,18 @@ export function authStatusForResult(result: AuthBootstrapResult): AuthStatus {
   }
 }
 
+const RECONNECT_RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000] as const;
+
+/**
+ * Online, but the session stayed offline (the token refresh failed on weak signal). Nothing else
+ * wakes it up until the app returns from the background, so the verification is retried with a
+ * growing delay, then every 30 s while the device stays online.
+ */
+export function authReconnectRetryDelayMs(attempt: number): number {
+  const index = Math.min(Math.max(0, Math.floor(attempt)), RECONNECT_RETRY_DELAYS_MS.length - 1);
+  return RECONNECT_RETRY_DELAYS_MS[index];
+}
+
 const OFFLINE_SESSION_LOOKUP_TIMEOUT_MS = 1_500;
 
 type SessionLookupResponse = { data: { session: Session | null }; error: unknown };
