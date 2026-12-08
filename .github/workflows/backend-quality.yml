@@ -30,7 +30,8 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Video test tooling
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: scripts/ci-apt-install.sh ffmpeg
+        timeout-minutes: 10
       - run: npm run check:toolchain
       - run: npm run check:supabase-migrations
       - run: npm run check:cleanup-nix-contract
@@ -64,7 +65,8 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Local database tooling
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+        run: scripts/ci-apt-install.sh postgresql-client
+        timeout-minutes: 10
       - name: Pull pinned services with bounded registry retries
         run: |
           for image in public.ecr.aws/supabase/postgres:17.6.1.165 public.ecr.aws/supabase/gotrue:v2.193.0 public.ecr.aws/supabase/storage-api:v1.65.1 public.ecr.aws/supabase/kong:2.8.1; do
