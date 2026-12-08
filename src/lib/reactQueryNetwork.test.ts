@@ -5,7 +5,12 @@ vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
 }));
 vi.mock('@react-native-community/netinfo', () => ({
-  default: { addEventListener: vi.fn(() => () => {}), fetch: vi.fn() },
+  default: {
+    configure: vi.fn(),
+    addEventListener: vi.fn(() => () => {}),
+    refresh: vi.fn(async () => null),
+    fetch: vi.fn(),
+  },
 }));
 
 // eslint-disable-next-line import/first

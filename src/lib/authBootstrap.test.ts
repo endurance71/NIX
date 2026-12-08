@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AuthApiError, AuthRetryableFetchError, type Session } from '@supabase/supabase-js';
-import { authStatusForResult, classifyAuthBootstrap, lookupSessionWithOfflineFallback } from './authBootstrap';
+import {
+  authReconnectRetryDelayMs,
+  authStatusForResult,
+  classifyAuthBootstrap,
+  lookupSessionWithOfflineFallback,
+} from './authBootstrap';
 
 const session = {
   access_token: 'access', refresh_token: 'refresh', expires_at: 1,
@@ -62,5 +67,12 @@ describe('offline session lookup', () => {
     await expect(lookupSessionWithOfflineFallback(async () => resolved, session, true)).resolves.toBe(resolved);
     const anonymous = { data: { session: null }, error: null };
     await expect(lookupSessionWithOfflineFallback(async () => anonymous, null, false)).resolves.toBe(anonymous);
+  });
+});
+
+describe('auth reconnect retry', () => {
+  it('backs off and then keeps retrying every 30 s', () => {
+    expect([0, 1, 2, 3, 4, 50].map(authReconnectRetryDelayMs)).toEqual([2_000, 5_000, 15_000, 30_000, 30_000, 30_000]);
+    expect(authReconnectRetryDelayMs(-1)).toBe(2_000);
   });
 });
