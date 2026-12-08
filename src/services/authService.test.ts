@@ -135,4 +135,27 @@ describe('authService', () => {
 
     expect(mockAuth.signOut).toHaveBeenCalledTimes(1);
   });
+
+  it('wylogowuje lokalnie, gdy globalne wylogowanie się nie uda (offline)', async () => {
+    const offline = new Error('Failed to fetch');
+    mockAuth.signOut
+      .mockResolvedValueOnce({ error: offline })
+      .mockResolvedValueOnce({ error: null });
+
+    const result = await signOut();
+
+    expect(mockAuth.signOut).toHaveBeenNthCalledWith(2, { scope: 'local' });
+    expect(result.error).toBeNull();
+  });
+
+  it('zwraca pierwotny błąd, gdy nawet lokalne wylogowanie się nie uda', async () => {
+    const offline = new Error('Failed to fetch');
+    mockAuth.signOut
+      .mockResolvedValueOnce({ error: offline })
+      .mockResolvedValueOnce({ error: new Error('storage') });
+
+    const result = await signOut();
+
+    expect(result.error).toBe(offline);
+  });
 });

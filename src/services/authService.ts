@@ -80,5 +80,10 @@ export async function reauthenticatePasswordChange() {
 }
 
 export async function signOut() {
-  return supabase.auth.signOut();
+  const result = await supabase.auth.signOut();
+  if (!result.error) return result;
+  // Since supabase-js 2.120 a failed global sign-out (offline, 5xx) keeps the session on this
+  // device. Sign this device out anyway: the `local` scope removes the session before its request.
+  const local = await supabase.auth.signOut({ scope: 'local' });
+  return local.error ? result : local;
 }
