@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { authStorage } from './authStorage';
 import type { Database } from '../types/database.generated';
 import { captureSessionScope, sessionGeneration, SessionScopeCancelledError } from './sessionScope';
+import { reportServerResponse } from './networkEvidence';
 
 const configuredUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const configuredAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
@@ -38,6 +39,15 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
     // No `lock`: auth-js 2.117+ coordinates session refreshes without one (the option is
     // deprecated and only logged a warning).
   },
+  global: {
+    // Every answer from the backend proves the network works; the connectivity store uses it to
+    // overrule a reachability probe that timed out on weak signal.
+    fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      reportServerResponse();
+      return response;
+    },
+  },
 });
 
 export type AccountTransport = Awaited<ReturnType<typeof captureAccountTransport>>;
@@ -69,6 +79,7 @@ export async function captureAccountTransport(expectedOwner?: string, cancellati
         if (requestSignal?.aborted) abort();
         try {
           const result = await fetch(input, { ...init, signal: controller.signal });
+          reportServerResponse();
           assertActive();
           return result;
         } finally {

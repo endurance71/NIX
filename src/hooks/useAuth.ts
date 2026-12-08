@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 import { SUPABASE_AUTH_STORAGE_KEY, supabase } from '../lib/supabase';
 import { authStorage, isSessionAccessTokenExpired, readPersistedSessionCandidate } from '../lib/authStorage';
 import {
+  authReconnectRetryDelayMs,
   authStatusForResult,
   classifyAuthBootstrap,
   type AuthBootstrapResult,
@@ -139,6 +140,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const bootstrapPendingRef = useRef(true);
   const networkOnlineRef = useRef(true);
   const reportedBootstrapFailuresRef = useRef(new Set<string>());
+  const reconnectRetryRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; attempt: number }>({
+    timer: null,
+    attempt: 0,
+  });
   const [state, setState] = useState<AuthState>({
     session: null,
     user: null,
@@ -178,6 +183,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (identityChanged) previousUserIdRef.current = nextUserId;
     localSessionRef.current = session;
     authStatusRef.current = status;
+    if (status !== 'authenticatedOffline') {
+      // Verified (or signed out): any pending reconnect retry is moot and the backoff starts over.
+      const retry = reconnectRetryRef.current;
+      if (retry.timer) clearTimeout(retry.timer);
+      retry.timer = null;
+      retry.attempt = 0;
+    }
     setReactQueryAuthOnline(status === 'authenticatedOnline');
     setState({
       session,
@@ -339,6 +351,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
     });
 
+    const clearReconnectRetry = () => {
+      const retry = reconnectRetryRef.current;
+      if (retry.timer) clearTimeout(retry.timer);
+      retry.timer = null;
+    };
+
+    // A transient refresh failure while the device is online leaves the session offline with no
+    // offline → online transition to wake it up: retry the verification with a growing delay.
+    const scheduleReconnectRetryIfStuck = () => {
+      if (!mounted || loggingOutRef.current) return;
+      if (authStatusRef.current !== 'authenticatedOffline' || bootstrapPendingRef.current) return;
+      if (!getConnectivity().online) return;
+      const retry = reconnectRetryRef.current;
+      if (retry.timer) return;
+      const delay = authReconnectRetryDelayMs(retry.attempt);
+      retry.attempt += 1;
+      retry.timer = setTimeout(() => {
+        retry.timer = null;
+        void verifyFromNetwork();
+      }, delay);
+    };
+
+    const verifyFromNetwork = async () => {
+      if (!mounted || loggingOutRef.current) return;
+      clearReconnectRetry();
+      await performBootstrap('network');
+      scheduleReconnectRetryIfStuck();
+    };
+
     // The shared store already debounces going offline, so a short reachability blip no longer
     // demotes the session (which unmounts realtime and the outbox sync).
     const networkSubscription = subscribeConnectivity(() => {
@@ -347,26 +388,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const wasOnline = networkOnlineRef.current;
       networkOnlineRef.current = online;
       const currentSession = localSessionRef.current;
+      if (!online) clearReconnectRetry();
       if (!online && currentSession && authStatusRef.current === 'authenticatedOnline') {
         commitSessionState(currentSession, 'authenticatedOffline', null, 'offline_retryable');
       } else if (online && !wasOnline && authStatusRef.current === 'authenticatedOffline') {
-        void performBootstrap('network');
+        reconnectRetryRef.current.attempt = 0;
+        void verifyFromNetwork();
       }
     });
 
-    // A transient refresh failure while the device was online leaves the session offline with no
-    // offline → online transition to wake it up; returning to the app retries the verification.
+    // Returning to the app verifies right away instead of waiting for the next retry.
     const appStateSubscription = AppState.addEventListener('change', (appState) => {
       if (!mounted || loggingOutRef.current || appState !== 'active') return;
       if (authStatusRef.current !== 'authenticatedOffline' || bootstrapPendingRef.current) return;
       if (!getConnectivity().online) return;
-      void performBootstrap('network');
+      void verifyFromNetwork();
     });
 
-    void performBootstrap('initial');
+    void performBootstrap('initial').then(scheduleReconnectRetryIfStuck);
 
     return () => {
       mounted = false;
+      clearReconnectRetry();
       subscription.unsubscribe();
       networkSubscription();
       appStateSubscription.remove();
