@@ -1,4 +1,5 @@
-type Translate = (key: string, options?: Record<string, unknown>) => string;
+import type { TFunction } from 'i18next';
+type Translate = TFunction;
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;

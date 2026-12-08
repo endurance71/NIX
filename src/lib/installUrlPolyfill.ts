@@ -4,7 +4,7 @@ type UrlGlobal = typeof globalThis & {
   REACT_NATIVE_URL_POLYFILL?: string;
 };
 
-const polyfillVersion = 'react-native-url-polyfill@3.0.0';
+const polyfillVersion = 'react-native-url-polyfill@4.0.0';
 
 function isWritableGlobal(key: 'URL' | 'URLSearchParams') {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, key);

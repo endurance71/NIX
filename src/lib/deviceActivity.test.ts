@@ -1,8 +1,9 @@
+import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import { formatDeviceLastSeen } from './deviceActivity';
 
-const t = (key: string, options?: Record<string, unknown>) =>
-  options ? `${key}:${JSON.stringify(options)}` : key;
+const t = ((key: string, options?: Record<string, unknown>) =>
+  options ? `${key}:${JSON.stringify(options)}` : key) as unknown as TFunction;
 const now = Date.parse('2026-10-11T12:00:00Z');
 
 describe('formatDeviceLastSeen', () => {

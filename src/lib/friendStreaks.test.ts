@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import {
   STREAK_AT_RISK_WINDOW_MS,
@@ -187,8 +188,8 @@ describe('badge text', () => {
   });
 
   it('builds a spoken label instead of emoji names', () => {
-    const t = (key: string, options?: Record<string, unknown>) =>
-      options?.count !== undefined ? `${key}:${String(options.count)}` : key;
+    const t = ((key: string, options?: Record<string, unknown>) =>
+      options?.count !== undefined ? `${key}:${String(options.count)}` : key) as unknown as TFunction;
     expect(
       friendshipBadgeAccessibilityLabel({ level: 'bestFriend', streakDays: 7, atRisk: true }, t),
     ).toBe('friendship.bestFriendA11y, friendship.streakA11y:7, friendship.atRiskA11y');

@@ -1,6 +1,7 @@
+import type { TFunction } from 'i18next';
 /** Pure copy/labels for the media viewer's sender header, HUD and VoiceOver. */
 
-type Translate = (key: string, options?: Record<string, unknown>) => string;
+type Translate = TFunction;
 
 export type ViewerSenderProfile = {
   username?: string | null;

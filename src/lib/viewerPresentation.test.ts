@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import {
   formatViewerRelativeTime,
@@ -7,8 +8,8 @@ import {
   viewerSlidePositionLabel,
 } from './viewerPresentation';
 
-const t = (key: string, options?: Record<string, unknown>) =>
-  options ? `${key}:${JSON.stringify(options)}` : key;
+const t = ((key: string, options?: Record<string, unknown>) =>
+  options ? `${key}:${JSON.stringify(options)}` : key) as unknown as TFunction;
 
 describe('viewerSenderName', () => {
   it('prefers the display name, then @username', () => {

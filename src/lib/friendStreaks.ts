@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 /**
  * Friend streaks and best friends — pure logic (parsing, clock-aware streak state, ranking, badge
  * selection and labels). Data comes from the `get_friend_streaks` RPC
@@ -211,7 +212,7 @@ export function formatFriendshipBadge(badge: FriendshipBadge | null | undefined)
   return parts.join(' ');
 }
 
-type Translate = (key: string, options?: Record<string, unknown>) => string;
+type Translate = TFunction;
 
 /** VoiceOver text instead of emoji names: „Najlepszy przyjaciel, seria 12 dni, seria się kończy”. */
 export function friendshipBadgeAccessibilityLabel(
