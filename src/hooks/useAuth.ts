@@ -29,6 +29,7 @@ import { clearTextOutbox } from '../services/textOutboxService';
 import { clearPendingFriendInviteToken } from '../lib/pendingFriendInvite';
 import { nowMs, trackDuration, trackEvent } from '../lib/telemetry';
 import { setReactQueryAuthOnline } from '../lib/reactQueryNetwork';
+import { setConnectionBannerSessionOffline } from '../lib/connectionBanner';
 import { fetchConnectivity, getConnectivity, subscribeConnectivity } from '../lib/connectivity';
 import { clearRecipientSnapshot } from '../lib/recipientSnapshot';
 import { clearProfileBootstrapSnapshot } from '../lib/profileBootstrapSnapshot';
@@ -191,6 +192,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       retry.attempt = 0;
     }
     setReactQueryAuthOnline(status === 'authenticatedOnline');
+    setConnectionBannerSessionOffline(status === 'authenticatedOffline');
     setState({
       session,
       user: session?.user ?? null,

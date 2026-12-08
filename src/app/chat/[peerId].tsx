@@ -13,6 +13,7 @@ import { iosRoadmapFeatures } from '../../config/iosRoadmapFeatures';
 import { useAuth } from '../../hooks/useAuth';
 import { useStableHandler } from '../../hooks/useStableHandler';
 import { OfflineStatusBanner } from '../../components/auth/OfflineStatusBanner';
+import { useConnectionBanner } from '../../hooks/useConnectionBanner';
 import { PeerStreakBadge, usePeerFriendshipBadgeText } from '../../components/friend/StreakBadge';
 import { useInboxPreferences } from '../../hooks/useInboxPreferences';
 import type { ReportReason } from '../../services/safetyService';
@@ -101,7 +102,9 @@ export default function ChatScreen() {
   const { peerId } = useLocalSearchParams<{ peerId: string }>();
   const vm = useChatScreen(peerId ?? '');
   const { colors } = useAppTheme();
-  const { isOfflineAuthenticated, user, canUseNetworkSession } = useAuth();
+  const { user, canUseNetworkSession } = useAuth();
+  // The header turns opaque to make room for the connection banner, in step with it.
+  const connectionBannerVisible = useConnectionBanner() !== null;
   // Same server-synced pins as the inbox row menu (shared query cache), so both menus agree.
   const preferences = useInboxPreferences({
     currentUserId: user?.id ?? '',
@@ -218,15 +221,15 @@ export default function ChatScreen() {
     () => ({
       headerBackButtonDisplayMode: 'minimal' as const,
       headerTintColor: colors.accentText,
-      headerTransparent: !isOfflineAuthenticated,
+      headerTransparent: !connectionBannerVisible,
       headerShadowVisible: false,
       headerStyle: {
-        backgroundColor: isOfflineAuthenticated ? colors.systemBackground : 'transparent',
+        backgroundColor: connectionBannerVisible ? colors.systemBackground : 'transparent',
       },
-      headerBackground: isOfflineAuthenticated ? undefined : renderNoHeaderBackground,
+      headerBackground: connectionBannerVisible ? undefined : renderNoHeaderBackground,
       headerTitle,
     }),
-    [colors.accentText, colors.systemBackground, headerTitle, isOfflineAuthenticated],
+    [colors.accentText, colors.systemBackground, connectionBannerVisible, headerTitle],
   );
 
   return (
