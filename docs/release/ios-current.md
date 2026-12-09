@@ -4,7 +4,15 @@
 > Dated sprint plans and audit snapshots are historical evidence and must link
 > here instead of presenting their old binary state as current.
 
-## App Review — 1.1.1 (19), submitted 2026-12-09
+## Released — 1.1.1 (19), 2026-12-09
+
+**Approved by App Review and released 2026-12-09.** The review submission `d72dff52…` is COMPLETE; the version
+waited in PENDING_DEVELOPER_RELEASE (release type MANUAL) and, at the owner's request, was released through the ASC API
+(`appStoreVersionReleaseRequests`) after a check that it was 1.1.1 in that state. It is now **READY_FOR_SALE /
+READY_FOR_DISTRIBUTION** in the same regions as 1.0.13 (China mainland still excluded). OTAs for runtime 1.1.1 now reach
+App Store users as well as TestFlight, so publish one only after the owner confirms.
+
+### Submission
 
 **Submitted to App Review 2026-12-09 12:13 UTC** through the ASC API: version `6e9f4b46…` (release type MANUAL, so
 it waits for the owner after approval), build 19, review submission `d72dff52…`, state WAITING_FOR_REVIEW. What's New
