@@ -129,7 +129,7 @@ index 9236b1b..c5a6c8c 100644
      let request = CaptureRequest(
        exif: options.exif,
 diff --git a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
-index 9ac259a..3e2d5aa 100644
+index 9ac259a..6b30ef4 100644
 --- a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
 +++ b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
 @@ -25,6 +25,9 @@ protocol CameraSessionManagerDelegate: AnyObject {
@@ -150,7 +150,21 @@ index 9ac259a..3e2d5aa 100644
  
      let lenses = delegate.presetCamera == .back
      ? deviceDiscovery.backCameraLenses
-@@ -109,6 +113,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -95,8 +99,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+     if let selectedDevice {
+       addDevice(selectedDevice)
+     } else {
++      // NiX's "1x" is the physical wide lens (its 0.5 / 2 / 5 chips pick lenses explicitly).
++      // expo-camera's default, the macro-capable virtual camera, ran on the ultra wide lens in the
++      // dark (low-light focus reads as macro): f/2.2 on a small sensor, much darker stills.
+       let device = delegate.presetCamera == .back
+-      ? deviceDiscovery.defaultBackCamera
++      ? (AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
++        ?? deviceDiscovery.defaultBackCamera)
+       : deviceDiscovery.defaultFrontCamera
+ 
+       if let device {
+@@ -109,6 +117,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      guard let delegate else {
        return
      }
@@ -158,7 +172,7 @@ index 9ac259a..3e2d5aa 100644
      if delegate.active {
        if hasAvailableCameraDevice && !self.session.isRunning {
          self.session.startRunning()
-@@ -122,8 +127,8 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -122,8 +131,8 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      guard let delegate else {
        return
      }
@@ -168,7 +182,7 @@ index 9ac259a..3e2d5aa 100644
      if delegate.mode == .video {
        if self.videoFileOutput == nil {
          self.setupMovieFileCapture(withSessionConfiguration: false)
-@@ -131,12 +136,22 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -131,12 +140,22 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
        self.updateSessionAudioIsMuted(withSessionConfiguration: false)
        self.updateSessionPreset(preset: delegate.videoQuality.toPreset(), withSessionConfiguration: false)
      } else {
@@ -192,7 +206,7 @@ index 9ac259a..3e2d5aa 100644
    }
  
    func updateSessionAudioIsMuted(withSessionConfiguration: Bool = true) {
-@@ -178,22 +193,89 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -178,22 +197,89 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      }
    }
  
@@ -285,7 +299,7 @@ index 9ac259a..3e2d5aa 100644
    func setFocusMode() {
      guard let device = captureDeviceInput?.device, let delegate else {
        return
-@@ -241,23 +323,29 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -241,23 +327,29 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
    }
  
    func setupMovieFileCapture(withSessionConfiguration: Bool = true) {
@@ -320,7 +334,7 @@ index 9ac259a..3e2d5aa 100644
        return
      }
      if withSessionConfiguration {
-@@ -271,10 +359,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -271,10 +363,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      if session.outputs.contains(videoFileOutput) {
        session.removeOutput(videoFileOutput)
        self.videoFileOutput = nil
@@ -333,7 +347,7 @@ index 9ac259a..3e2d5aa 100644
      runtimeErrorTask?.cancel()
      runtimeErrorTask = nil
  
-@@ -298,6 +388,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -298,6 +392,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
        session.removeOutput(output)
      }
      session.commitConfiguration()
@@ -341,7 +355,7 @@ index 9ac259a..3e2d5aa 100644
    }
  
    func addErrorNotification() {
-@@ -345,6 +436,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -345,6 +440,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      guard let delegate else {
        return
      }
@@ -349,7 +363,7 @@ index 9ac259a..3e2d5aa 100644
  
      self.minZoomFactor = minZoomFactor
      if captureDeviceInput?.device.uniqueID == device.uniqueID {
-@@ -355,8 +447,13 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -355,8 +451,13 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      session.beginConfiguration()
      defer {
        session.commitConfiguration()
@@ -363,7 +377,7 @@ index 9ac259a..3e2d5aa 100644
      }
      if let captureDeviceInput {
        session.removeInput(captureDeviceInput)
-@@ -368,8 +465,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -368,8 +469,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
          session.addInput(deviceInput)
          captureDeviceInput = deviceInput
          updateZoom()
@@ -376,7 +390,7 @@ index 9ac259a..3e2d5aa 100644
        delegate.onMountError(["message": "Camera could not be started - \(error.localizedDescription)"])
      }
    }
-@@ -384,18 +485,51 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -384,18 +489,57 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      return AVCaptureDevice.default(for: .video) != nil
    }
  
@@ -399,11 +413,17 @@ index 9ac259a..3e2d5aa 100644
 +        $0.minFrameRate <= 15 && $0.maxFrameRate >= 30
 +      }
 +      if delegate.mode == .picture && allowsSlowFrames {
++        let slowest = CMTime(value: 1, timescale: 15)
 +        device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
-+        device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 15)
++        device.activeVideoMaxFrameDuration = slowest
++        // Auto exposure has its own ceiling (it stopped at 1/40 s with ISO already maxed): lift it
++        // to the slowest frame, within what the format allows.
++        let formatMax = device.activeFormat.maxExposureDuration
++        device.activeMaxExposureDuration = CMTimeCompare(formatMax, slowest) < 0 ? formatMax : slowest
 +      } else {
 +        device.activeVideoMinFrameDuration = .invalid
 +        device.activeVideoMaxFrameDuration = .invalid
++        device.activeMaxExposureDuration = .invalid
 +      }
 +    } catch {
 +      log.info("\(#function): \(error.localizedDescription)")
@@ -430,7 +450,7 @@ index 9ac259a..3e2d5aa 100644
      guard hasAvailableCameraDevice else {
        return
      }
-@@ -414,6 +548,8 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -414,6 +558,8 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
  
      let photoOutput = AVCapturePhotoOutput()
      photoOutput.isLivePhotoCaptureEnabled = false
@@ -439,7 +459,7 @@ index 9ac259a..3e2d5aa 100644
      session.beginConfiguration()
      if session.canAddOutput(photoOutput) {
        session.addOutput(photoOutput)
-@@ -427,10 +563,39 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -427,10 +573,39 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
  
      configureResponsiveCapture(photoOutput)
  
