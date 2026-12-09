@@ -212,7 +212,8 @@ export function useSendMedia({ isVideo, photoUri }: { isVideo: boolean; photoUri
               fileUri: baked.uri,
               mediaType: 'image',
               recipients,
-              // After bake dimensions may change slightly; omit to force safe re-encode path when baked.
+              // After bake dimensions may change slightly; omit them so the queue re-encodes and reads the
+              // baked file's real size (long edge scaled to 1440, never upscaled).
               sourceWidth: baked.didBake ? undefined : draftPhoto?.width,
               sourceHeight: baked.didBake ? undefined : draftPhoto?.height,
             });
