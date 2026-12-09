@@ -219,6 +219,8 @@ const COMPOSER_INPUT_VERTICAL_PAD = 11;
 const COMPOSER_KEYBOARD_PAD = 8;
 /** Soft scroll-edge fade nad composerem (zamiast Stack.Toolbar). */
 const COMPOSER_EDGE_FADE_EXTRA = 28;
+/** With the list's 8 pt, the history hint sits as far below the bar as the composer fade reaches. */
+const HISTORY_HINT_TOP_CLEARANCE = COMPOSER_EDGE_FADE_EXTRA - 8;
 const SCROLL_BUTTON_SIZE = 40;
 /** Space between the composer's top edge and the „scroll to the newest” button. */
 const SCROLL_BUTTON_GAP = 8;
@@ -3086,7 +3088,6 @@ function ChatHistoryHeader({
   if (!showDisappearingHint) return null;
   return (
     <View style={styles.historyHint}>
-      <AppIcon name="timer" size={APP_ICON_SIZE.xs} color={colors.secondaryLabel} />
       <Text style={[styles.historyHintText, { color: colors.secondaryLabel }]}>{hint}</Text>
     </View>
   );
@@ -3128,12 +3129,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   historyHint: {
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
     paddingHorizontal: 32,
-    paddingTop: 4,
+    // Clears the navigation bar's scroll-edge blur (it runs past the bar, like the composer's
+    // fade at the bottom), so the hint is not read through it at the top of the history.
+    paddingTop: HISTORY_HINT_TOP_CLEARANCE,
     paddingBottom: 8,
   },
   historyHintText: {
