@@ -4,13 +4,25 @@
 > Dated sprint plans and audit snapshots are historical evidence and must link
 > here instead of presenting their old binary state as current.
 
-## Next binary — 1.1.1, runtime 1.1.1 (not built yet)
+## TestFlight — 1.1.1 (19), runtime 1.1.1
 
-On 2026-12-09 `main` moves to **version and runtime 1.1.1**: the SDK 58 patch releases (`expo` 58.1.2,
-`expo-file-system` 58.0.17, `react-native-screens` 4.31.0, `expo-widgets` 58.0.32 and others, with the screens and
-widgets patches regenerated) change native code. **No OTA from `main` reaches build 18 any more**, and none should be
-published for runtime 1.1.1 until a 1.1.1 binary (local Xcode Archive, Path B) is in TestFlight. A JS hotfix for build
-18 would have to be published from a branch that still has the 1.1.0 lockfile and runtime.
+Built 2026-12-09 with a local Xcode Archive (Path B) from `main` after PRs #70–#73. Upload status and the commit are
+recorded in the release register (`docs/DEPLOY_IOS_TESTFLIGHT.md` §24).
+
+- **Version and runtime 1.1.1:** the SDK 58 patch releases (`expo` 58.1.2, `expo-file-system` 58.0.17,
+  `react-native-screens` 4.31.0, `expo-widgets` 58.0.32 and others; screens and widgets patches regenerated) change
+  native code (#70). **No OTA from `main` reaches build 18**; OTAs for runtime 1.1.1 reach only this build.
+- **Camera (#71, native):** the back camera starts on the wide lens (expo-camera's default macro-capable virtual camera
+  ran on the ultra wide lens in the dark), stills may expose up to 1/15 s, no-flash stills use `.quality`; distinct
+  capture haptics (rigid click for a still, heavy thump when a recording starts), played by the capture pipeline.
+- **Also:** portrait-only capture (#68), tap on the preview opens the caption bar (#69), ShipApp logo in the profile
+  footer (#72), the chat's 24 h hint clears the bar blur and lost its stray icon (#73).
+- **Uploads and PR #62:** build 18 broke uploads under the third OTA (see below). This build contains PR #62 together
+  with `expo-file-system` 58.0.17; on the owner's iPhone a Release build of `main` with both sent a photo normally
+  (2026-12-09 09:51 UTC, batch completed in 4 s). Watch the first tester uploads; the root cause on build 18 is
+  still unconfirmed.
+- **CI:** the EAS "Lint and test" job could not start (free-plan CI minutes exhausted until 2027-01-01). Its gates were
+  run locally on the merged tree before the archive.
 
 ## TestFlight — 1.1.0 (18), runtime 1.1.0
 
@@ -46,6 +58,16 @@ environment `production`, iOS only, source `main` at `30c6d47`. It adds the Reac
 JS only, no native or dependency changes) on top of the two OTAs above. Checked locally before publishing: lint,
 typecheck, 1295 tests, `check:ios-config`, `check:release-env`. When it was published, the EAS "Lint and test" step and
 the `runtime` check for `30c6d47` were still running. Not yet checked on a device.
+
+**Rolled back (2026-12-08, ~18:27 UTC):** after the third OTA, photo/video NiXes stopped sending. A tester's chat showed
+"Błąd wysyłania" and no `begin-media-upload` call reached the backend after 16:11 UTC; text messages were not
+affected. The owner republished the second OTA (`5e2e8669`, source `b8a475a`, without PR #62) as update group
+`0f26f8ab-6757-4f46-b35e-ea8498d93bf3` (iOS update `01a256e7-b695-7dfd-b68b-ec5c0739abcd`), and the `production`
+manifest for runtime 1.1.0 now serves it. `main` still contains PR #62: **do not publish an OTA from `main`** until
+the upload regression is found and fixed. After the rollback a new photo sent normally (18:31 UTC,
+`begin-media-upload` and `finalize-media-upload` both 200). The device ran the third OTA from ~16:40 UTC; its one send
+attempt failed on the device before any request reached the backend, so the error code was never reported. One
+attempt per version is thin evidence: PR #62 is the suspect, and the root cause is still being investigated.
 
 ## Released — 1.0.13 (17), 2026-12-08
 

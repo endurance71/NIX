@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import Constants from 'expo-constants';
 import { Stack, router } from 'expo-router';
 import { useAppTheme } from '../../hooks/useAppTheme';
@@ -15,15 +15,15 @@ import {
 import { SettingsListScreen } from '../ui/settings-list-screen';
 import { iosRoadmapFeatures } from '../../config/iosRoadmapFeatures';
 import { resolveAppIconName } from '../../theme/app-icons';
+import { SHIPAPP_LOGO_ASPECT, ShipAppLogo } from '../brand/ShipAppLogo';
+
+const CREATOR_MARK_HEIGHT = 14;
 
 export default function ProfileScreenSurface() {
   const vm = useProfileScreen();
   const { colors } = useAppTheme();
   const appVersion = Constants.expoConfig?.version ?? vm.t('common.unknown');
-  const accountFooterLines = [
-    vm.t('profile.creatorValue', { creator: 'MT HUB' }),
-    vm.t('profile.appVersionValue', { version: appVersion }),
-  ];
+  const accountFooterLines = [vm.t('profile.appVersionValue', { version: appVersion })];
 
   useEffect(() => {
     return registerTabScrollToTop('profile', () => {
@@ -199,7 +199,20 @@ export default function ProfileScreenSurface() {
           />
         </NativeSettingsSection>
 
-        <NativeSettingsCenteredFooter lines={accountFooterLines} />
+        <NativeSettingsCenteredFooter
+          mark={
+            // NiX is a ShipApp brand: the lockup replaces the old "Creator: MT HUB" line.
+            <View
+              collapsable={false}
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={vm.t('profile.creatorValue', { creator: 'ShipApp' })}
+              style={styles.creatorMark}>
+              <ShipAppLogo height={CREATOR_MARK_HEIGHT} color={colors.secondaryLabel} />
+            </View>
+          }
+          lines={accountFooterLines}
+        />
       </SettingsListScreen>
       <Stack.Screen.Title large style={{ color: colors.label }} largeStyle={{ color: colors.label }}>
         {vm.t('profile.title')}
@@ -207,3 +220,10 @@ export default function ProfileScreenSurface() {
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  creatorMark: {
+    width: CREATOR_MARK_HEIGHT * SHIPAPP_LOGO_ASPECT,
+    height: CREATOR_MARK_HEIGHT,
+  },
+});

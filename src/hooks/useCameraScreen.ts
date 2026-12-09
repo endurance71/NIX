@@ -1007,6 +1007,8 @@ export function useCameraScreen(): CameraScreenViewModel {
           }
           recordingStartedRef.current = true;
           recordingBegan = true;
+          // The start thump comes from the patched camera when the file really starts (a JS tap
+          // here was lost to the audio-session switch); the stop tap below pairs with it.
           AccessibilityInfo.announceForAccessibility(t('camera.recordingStarted'));
           retireHoldHint('recorded');
           if (recordingWithoutAudioRef.current) {
@@ -1158,7 +1160,6 @@ export function useCameraScreen(): CameraScreenViewModel {
     logVideoTorchEvent('recording-session-running-true');
     await runWithFinally(
       async () => {
-        tap('medium');
         await runVideoCaptureSession();
       },
       () => {
@@ -1183,7 +1184,8 @@ export function useCameraScreen(): CameraScreenViewModel {
     const useFrontScreenFlash = flash === 'on' && facing === 'front';
     logVideoTorchEvent('take-picture-prepare');
     dispatchCameraUi({ type: 'PREPARE_STILL_CAPTURE' });
-    tap('light');
+    // The shutter click (rigid, unlike a recording's heavy thump) comes from the patched camera
+    // when the still is taken: a JS tap here was lost when the camera left video mode.
 
     if (!useFrontScreenFlash) {
       flashOpacity.set(
