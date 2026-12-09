@@ -4,15 +4,20 @@
 
 ## Semantyka produktowa
 
-- **Odbiorca** decyduje, czy pozwala na capture treści **od konkretnego nadawcy** (znajomego).
+- **Nadawca** decyduje, czy dany znajomy (odbiorca) może robić zrzuty ekranu, nagrywać i zapisywać **jego** NiX-y — przełącznik „Zrzut ekranu i zapis” w szczegółach znajomego („Zrzuty ekranu i zapis Twoich wiadomości przez tę osobę”).
 - **Domyślnie:** `deny` — brak wpisu w `nix_capture_prefs` traktowany jako blokada screenshotów/nagrywania **oraz** brak przycisku zapisu do Zdjęć w viewerze.
-- **Allow:** jawny wiersz z `capture_policy = 'allow'` dla pary `(owner_user_id = receiver, friend_user_id = sender)` — SS/nagrywanie dozwolone **oraz** przycisk „Zapisz w galerii” w viewerze (pobranie signed URL → `expo-media-library`).
+- **Allow:** jawny wiersz z `capture_policy = 'allow'` dla pary `(owner_user_id = sender, friend_user_id = receiver)` — w viewerze odbiorcy SS/nagrywanie dozwolone **oraz** przycisk „Zapisz w galerii” (pobranie signed URL → `expo-media-library`).
+- Odbiorca nie może sam sobie zezwolić na capture cudzych NiX-ów (do 2026-10-15 RPC czytało wiersz odbiorcy — poprawione migracją `20261015110000_capture_policy_sender_grant.sql`).
 - **Nadawca** może zawsze zapisać własne media na ekranie preview przed wysyłką (niezależnie od preferencji znajomego).
+
+### Jak wygląda blokada na iOS
+
+`preventScreenCaptureAsync` (`expo-screen-capture`) robi dwie rzeczy: zrzut ekranu dostaje pustą treść (secure canvas), a gdy iOS **nagrywa ekran** (`UIScreen.isCaptured`), moduł nakłada na okno **czarny widok — widoczny także na urządzeniu**, nie tylko w nagraniu. Czarny viewer podczas nagrywania = polityka `deny` dla tej pary. Viewer pyta o politykę przy każdym otwarciu (bez cache) i do odpowiedzi pokazuje stan ładowania.
 
 ## Baza danych
 
 - Tabela `nix_capture_prefs` — patrz [supabase_setup.sql](supabase_setup.sql).
-- RPC **`get_capture_policy_for_sender(sender_id uuid)`** — zwraca politykę **z perspektywy zalogowanego użytkownika** (odbiorcy) względem nadawcy; `COALESCE(..., 'deny')`.
+- RPC **`get_capture_policy_for_sender(sender_id uuid)`** — zwraca politykę, którą **nadawca** ustawił dla zalogowanego użytkownika (odbiorcy); `COALESCE(..., 'deny')`. `SECURITY DEFINER`, bo RLS pozwala czytać tylko własne wiersze.
 
 ## Warstwa aplikacji
 
@@ -26,7 +31,7 @@
 
 ## Telemetria (przykłady)
 
-- `viewer_capture_policy_allow` — jawne zezwolenie dla nadawcy.
+- `viewer_capture_policy_allow` — nadawca jawnie zezwolił odbiorcy.
 - `viewer_capture_block_enabled` — aktywowano blokadę w viewerze.
 - `viewer_capture_attempt` — wykryta próba screenshotu/nagrywania (platforma zależna).
 
