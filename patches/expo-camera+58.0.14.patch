@@ -15,10 +15,10 @@ index 2696222..571ee23 100644
  
      return orientation
 diff --git a/node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift b/node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift
-index 9236b1b..5e445c4 100644
+index 9236b1b..c5a6c8c 100644
 --- a/node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift
 +++ b/node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift
-@@ -18,6 +18,48 @@ protocol CameraPhotoCaptureDelegate: AnyObject {
+@@ -18,6 +18,53 @@ protocol CameraPhotoCaptureDelegate: AnyObject {
  }
  
  class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
@@ -59,15 +59,20 @@ index 9236b1b..5e445c4 100644
 +    }
 +
 +    // A flash shot already pays for the pre-flash metering; multi-frame processing on top
-+    // of it made rear flash photos take 1-3.5 s.
-+    photoSettings.photoQualityPrioritization = flashOn ? .speed : .balanced
++    // of it made rear flash photos take 1-3.5 s. Without flash, `.quality` fuses more frames,
++    // which is what lifts dim indoor shots (bounded by what the output allows).
++    let wanted: AVCapturePhotoOutput.QualityPrioritization = flashOn ? .speed : .quality
++    photoSettings.photoQualityPrioritization =
++      wanted.rawValue <= photoOutput.maxPhotoQualityPrioritization.rawValue
++      ? wanted
++      : photoOutput.maxPhotoQualityPrioritization
 +    return photoSettings
 +  }
 +
    weak var captureDelegate: CameraPhotoCaptureDelegate?
  
    // Serial + per-item autorelease: overlapping full-res photo pipelines can jetsam small devices
-@@ -83,31 +125,8 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
+@@ -83,31 +130,8 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
        // options.mirror is deprecated but should continue to work until removed
        connection?.isVideoMirrored = captureDelegate?.presetCamera == .front &&
          ((captureDelegate?.mirror ?? false) || options.mirror)
@@ -100,7 +105,7 @@ index 9236b1b..5e445c4 100644
  
        photoOutput.capturePhoto(with: photoSettings, delegate: self)
      }
-@@ -194,14 +213,17 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
+@@ -194,14 +218,17 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
        throw CameraSavingImageException("Failed to process image data")
      }
  
@@ -124,7 +129,7 @@ index 9236b1b..5e445c4 100644
      let request = CaptureRequest(
        exif: options.exif,
 diff --git a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
-index 9ac259a..32c1114 100644
+index 9ac259a..3e2d5aa 100644
 --- a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
 +++ b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
 @@ -25,6 +25,9 @@ protocol CameraSessionManagerDelegate: AnyObject {
@@ -163,7 +168,7 @@ index 9ac259a..32c1114 100644
      if delegate.mode == .video {
        if self.videoFileOutput == nil {
          self.setupMovieFileCapture(withSessionConfiguration: false)
-@@ -131,12 +136,21 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -131,12 +136,22 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
        self.updateSessionAudioIsMuted(withSessionConfiguration: false)
        self.updateSessionPreset(preset: delegate.videoQuality.toPreset(), withSessionConfiguration: false)
      } else {
@@ -176,6 +181,7 @@ index 9ac259a..32c1114 100644
        }
      }
 +    self.session.commitConfiguration()
++    self.applyLowLightExposure()
 +    logTorchDiagnostic(event: "setCameraMode-commit", reason: "mode=\(delegate.mode.rawValue)")
 +    if delegate.active && !self.session.isRunning {
 +      logTorchDiagnostic(event: "setCameraMode-restart-session", reason: "mode=\(delegate.mode.rawValue)")
@@ -186,7 +192,7 @@ index 9ac259a..32c1114 100644
    }
  
    func updateSessionAudioIsMuted(withSessionConfiguration: Bool = true) {
-@@ -178,22 +192,89 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -178,22 +193,89 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      }
    }
  
@@ -225,9 +231,9 @@ index 9ac259a..32c1114 100644
      } catch {
        log.info("\(#function): \(error.localizedDescription)")
 +      logTorchDiagnostic(event: "setTorchEnabled-failed", reason: "\(reason) error=\(error.localizedDescription)", device: device)
-     }
-   }
- 
++    }
++  }
++
 +  func enableTorchForVideoRecording(reason: String) {
 +    logTorchDiagnostic(event: "enableTorchForVideoRecording-begin", reason: reason)
 +    guard let delegate, delegate.mode == .video, delegate.torchEnabled else {
@@ -245,9 +251,9 @@ index 9ac259a..32c1114 100644
 +      }
 +      self.logTorchDiagnostic(event: "enableTorchForVideoRecording-soft-target-fire", reason: reason)
 +      self.setTorchEnabled(true, reason: "\(reason)-soft-target", level: self.videoTorchTargetLevel)
-+    }
-+  }
-+
+     }
+   }
+ 
 +  func logVideoTorchIntent(reason: String) {
 +    logTorchDiagnostic(event: "videoTorchIntent", reason: reason, device: captureDeviceInput?.device)
 +  }
@@ -279,7 +285,7 @@ index 9ac259a..32c1114 100644
    func setFocusMode() {
      guard let device = captureDeviceInput?.device, let delegate else {
        return
-@@ -241,23 +322,29 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -241,23 +323,29 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
    }
  
    func setupMovieFileCapture(withSessionConfiguration: Bool = true) {
@@ -314,7 +320,7 @@ index 9ac259a..32c1114 100644
        return
      }
      if withSessionConfiguration {
-@@ -271,10 +358,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -271,10 +359,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      if session.outputs.contains(videoFileOutput) {
        session.removeOutput(videoFileOutput)
        self.videoFileOutput = nil
@@ -327,7 +333,7 @@ index 9ac259a..32c1114 100644
      runtimeErrorTask?.cancel()
      runtimeErrorTask = nil
  
-@@ -298,6 +387,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -298,6 +388,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
        session.removeOutput(output)
      }
      session.commitConfiguration()
@@ -335,7 +341,7 @@ index 9ac259a..32c1114 100644
    }
  
    func addErrorNotification() {
-@@ -345,6 +435,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -345,6 +436,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      guard let delegate else {
        return
      }
@@ -343,8 +349,11 @@ index 9ac259a..32c1114 100644
  
      self.minZoomFactor = minZoomFactor
      if captureDeviceInput?.device.uniqueID == device.uniqueID {
-@@ -357,6 +448,10 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -355,8 +447,13 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+     session.beginConfiguration()
+     defer {
        session.commitConfiguration()
++      applyLowLightExposure()
        delegate.emitAvailableLenses()
        delegate.configurePreviewRotation()
 +      logTorchDiagnostic(event: "addDevice-commit", reason: "newDevice=\(device.localizedName)", device: captureDeviceInput?.device)
@@ -354,7 +363,7 @@ index 9ac259a..32c1114 100644
      }
      if let captureDeviceInput {
        session.removeInput(captureDeviceInput)
-@@ -368,8 +463,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -368,8 +465,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
          session.addInput(deviceInput)
          captureDeviceInput = deviceInput
          updateZoom()
@@ -367,9 +376,40 @@ index 9ac259a..32c1114 100644
        delegate.onMountError(["message": "Camera could not be started - \(error.localizedDescription)"])
      }
    }
-@@ -385,17 +484,20 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -384,18 +485,51 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+     return AVCaptureDevice.default(for: .video) != nil
    }
  
++  /// The 1080p session preset (shared by stills and video so a recording starts without a blink)
++  /// caps every frame, preview and still alike, at 1/30 s: indoors and at night NiX came out far
++  /// darker than the system camera. In picture mode auto exposure may stretch a frame to 1/15 s
++  /// (the preview gets less fluid only when it is dark); recording keeps the format's 30 fps.
++  /// A preset or device change resets the frame durations, so call it after each one.
++  func applyLowLightExposure() {
++    guard let delegate, let device = captureDeviceInput?.device else {
++      return
++    }
++    do {
++      try device.lockForConfiguration()
++      defer { device.unlockForConfiguration() }
++      if device.isLowLightBoostSupported {
++        device.automaticallyEnablesLowLightBoostWhenAvailable = true
++      }
++      let allowsSlowFrames = device.activeFormat.videoSupportedFrameRateRanges.contains {
++        $0.minFrameRate <= 15 && $0.maxFrameRate >= 30
++      }
++      if delegate.mode == .picture && allowsSlowFrames {
++        device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
++        device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 15)
++      } else {
++        device.activeVideoMinFrameDuration = .invalid
++        device.activeVideoMaxFrameDuration = .invalid
++      }
++    } catch {
++      log.info("\(#function): \(error.localizedDescription)")
++    }
++  }
++
    private func configureResponsiveCapture(_ photoOutput: AVCapturePhotoOutput) {
 +    // Intentionally disabled: responsive/fast capture can return black stills on
 +    // the front (TrueDepth) camera on iOS 17+, while the live preview stays fine.
@@ -390,7 +430,16 @@ index 9ac259a..32c1114 100644
      guard hasAvailableCameraDevice else {
        return
      }
-@@ -427,10 +529,38 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -414,6 +548,8 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+ 
+     let photoOutput = AVCapturePhotoOutput()
+     photoOutput.isLivePhotoCaptureEnabled = false
++    // Lets no-flash stills ask for `.quality` (more frame fusion in low light); see makePhotoSettings.
++    photoOutput.maxPhotoQualityPrioritization = .quality
+     session.beginConfiguration()
+     if session.canAddOutput(photoOutput) {
+       session.addOutput(photoOutput)
+@@ -427,10 +563,39 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
  
      configureResponsiveCapture(photoOutput)
  
@@ -401,6 +450,7 @@ index 9ac259a..32c1114 100644
 +    }
 +
      session.commitConfiguration()
++    applyLowLightExposure()
 +    logTorchDiagnostic(event: "startSession-commit")
      addErrorNotification()
      delegate.configurePreviewRotation()
