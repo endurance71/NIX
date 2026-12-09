@@ -1007,10 +1007,8 @@ export function useCameraScreen(): CameraScreenViewModel {
           }
           recordingStartedRef.current = true;
           recordingBegan = true;
-          // The moment the hold turns into a recording (the patched camera allows haptics while
-          // the microphone is live): a deep thump, unlike the still's sharp click, so the two
-          // can be told apart without looking. The stop tap below pairs with it.
-          tap('heavy');
+          // The start thump comes from the patched camera when the file really starts (a JS tap
+          // here was lost to the audio-session switch); the stop tap below pairs with it.
           AccessibilityInfo.announceForAccessibility(t('camera.recordingStarted'));
           retireHoldHint('recorded');
           if (recordingWithoutAudioRef.current) {
@@ -1186,8 +1184,8 @@ export function useCameraScreen(): CameraScreenViewModel {
     const useFrontScreenFlash = flash === 'on' && facing === 'front';
     logVideoTorchEvent('take-picture-prepare');
     dispatchCameraUi({ type: 'PREPARE_STILL_CAPTURE' });
-    // A short, sharp shutter click; a recording starts with a heavy thump instead.
-    tap('rigid');
+    // The shutter click (rigid, unlike a recording's heavy thump) comes from the patched camera
+    // when the still is taken: a JS tap here was lost when the camera left video mode.
 
     if (!useFrontScreenFlash) {
       flashOpacity.set(

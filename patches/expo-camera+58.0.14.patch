@@ -15,7 +15,7 @@ index 2696222..571ee23 100644
  
      return orientation
 diff --git a/node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift b/node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift
-index 9236b1b..c5a6c8c 100644
+index 9236b1b..8d3b418 100644
 --- a/node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift
 +++ b/node_modules/expo-camera/ios/Current/CameraPhotoCapture.swift
 @@ -18,6 +18,53 @@ protocol CameraPhotoCaptureDelegate: AnyObject {
@@ -72,7 +72,7 @@ index 9236b1b..c5a6c8c 100644
    weak var captureDelegate: CameraPhotoCaptureDelegate?
  
    // Serial + per-item autorelease: overlapping full-res photo pipelines can jetsam small devices
-@@ -83,31 +130,8 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
+@@ -83,37 +130,15 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
        // options.mirror is deprecated but should continue to work until removed
        connection?.isVideoMirrored = captureDelegate?.presetCamera == .front &&
          ((captureDelegate?.mirror ?? false) || options.mirror)
@@ -105,7 +105,14 @@ index 9236b1b..c5a6c8c 100644
  
        photoOutput.capturePhoto(with: photoSettings, delegate: self)
      }
-@@ -194,14 +218,17 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
+   }
+ 
+   func photoOutput(_ output: AVCapturePhotoOutput, willCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
++    NixCaptureHaptics.play(.rigid)
+     willCapturePhoto()
+   }
+ 
+@@ -194,14 +219,17 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
        throw CameraSavingImageException("Failed to process image data")
      }
  
@@ -128,6 +135,24 @@ index 9236b1b..c5a6c8c 100644
  
      let request = CaptureRequest(
        exif: options.exif,
+@@ -254,3 +282,17 @@ class CameraPhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
+     self.photoCapturedContinuation = nil
+   }
+ }
++
++/// NiX capture haptics, fired by the capture pipeline itself: a short sharp click when the still is
++/// taken, a heavy thump when a recording really starts. Fired from JS at the press, they were lost
++/// whenever the camera switched between picture and video mode, because iOS reconfigures the audio
++/// session (microphone on / off) at that very moment.
++enum NixCaptureHaptics {
++  static func play(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
++    DispatchQueue.main.async {
++      // The capture session may reset this when it reconfigures the audio session.
++      try? AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(true)
++      UIImpactFeedbackGenerator(style: style).impactOccurred()
++    }
++  }
++}
 diff --git a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
 index 9ac259a..1cf6fac 100644
 --- a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
@@ -512,7 +537,7 @@ index 9ac259a..1cf6fac 100644
    }
  }
 diff --git a/node_modules/expo-camera/ios/Current/CameraVideoRecording.swift b/node_modules/expo-camera/ios/Current/CameraVideoRecording.swift
-index ee1c052..64b591c 100644
+index ee1c052..a1a6be9 100644
 --- a/node_modules/expo-camera/ios/Current/CameraVideoRecording.swift
 +++ b/node_modules/expo-camera/ios/Current/CameraVideoRecording.swift
 @@ -11,6 +11,8 @@ protocol CameraVideoRecordingDelegate: AnyObject {
@@ -587,7 +612,7 @@ index ee1c052..64b591c 100644
      videoFileOutput?.stopRecording()
    }
  
-@@ -111,13 +138,20 @@ class CameraVideoRecording: NSObject, AVCaptureFileOutputRecordingDelegate {
+@@ -111,13 +138,21 @@ class CameraVideoRecording: NSObject, AVCaptureFileOutputRecordingDelegate {
          }
          videoFileOutput.setOutputSettings(outputSettings, for: connection)
          self.videoCodecType = codecType
@@ -605,10 +630,11 @@ index ee1c052..64b591c 100644
 +      reason: "url=\(fileURL.lastPathComponent) connections=\(connections.count)",
 +      videoFileOutput: output as? AVCaptureMovieFileOutput
 +    )
++    NixCaptureHaptics.play(.heavy)
      DispatchQueue.main.async { [weak self, weak output] in
        self?.startProgressTimer(for: output)
      }
-@@ -176,6 +210,11 @@ class CameraVideoRecording: NSObject, AVCaptureFileOutputRecordingDelegate {
+@@ -176,6 +211,11 @@ class CameraVideoRecording: NSObject, AVCaptureFileOutputRecordingDelegate {
      from connections: [AVCaptureConnection],
      error: Error?
    ) {
@@ -620,7 +646,7 @@ index ee1c052..64b591c 100644
      defer {
        videoRecordedPromise = nil
        videoCodecType = nil
-@@ -193,6 +232,7 @@ class CameraVideoRecording: NSObject, AVCaptureFileOutputRecordingDelegate {
+@@ -193,6 +233,7 @@ class CameraVideoRecording: NSObject, AVCaptureFileOutputRecordingDelegate {
    }
  
    func cleanup() {
