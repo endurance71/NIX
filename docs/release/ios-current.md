@@ -26,6 +26,15 @@ on a Release build on the owner's iPhone (a captioned photo sent, 21:37 UTC); li
 OTA (up to two cold launches). This bug is in build 18 as well (since `7b55724`); build 18 needs its own hotfix from
 1.1.0 code. It probably also explains the upload failures after the third 1.1.0 OTA that were blamed on PR #62.
 
+**Second OTA for runtime 1.1.1 (2026-12-09, same evening):** update group `d67151d7-f03f-4810-bcfd-a991f969523a`
+(iOS update `01a25cc4-2c84-771d-a1d8-f79e1c211087`), channel `production`, environment `production`, iOS only, source
+`claude/ota-1.1.1-upload-path` at `eae3be4` (= the first OTA + `3f28be3`, still without PR #77). A photo with a baked
+caption, drawing or sticker reaches the queue without dimensions; the re-encode now decodes it, scales the long edge to
+1440 only when it is larger, and never upscales (before, a blind resize to width 1440 upscaled portrait shots and the
+heavier original was sent). It relies on `ImageManipulator.manipulate(ImageRef)`, which build 19 supports through the
+`expo-image-manipulator` patch. Gates passed on the OTA tree (lint, typecheck, 1302 tests, `check:ios-config`,
+`check:release-env`); published at the owner's request without an on-device check of this second change.
+
 Built 2026-12-09 with a local Xcode Archive (Path B) from `main` at `02ee35d` (PR #74) and **uploaded to App Store
 Connect** the same day (Xcode: "Upload succeeded"); processing in TestFlight was not yet confirmed at the time of writing.
 Also in the release register (`docs/DEPLOY_IOS_TESTFLIGHT.md` §24).
