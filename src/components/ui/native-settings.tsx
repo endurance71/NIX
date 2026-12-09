@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { View } from 'react-native';
 import { FieldGroup, ListItem, RNHostView, Text } from '@expo/ui';
 import {
@@ -450,7 +450,14 @@ export function NativeSettingsEmptyRow({ text }: { text: string }) {
   );
 }
 
-export function NativeSettingsCenteredFooter({ lines }: { lines: string[] }) {
+export function NativeSettingsCenteredFooter({
+  lines,
+  mark,
+}: {
+  lines: string[];
+  /** A React view above the lines (e.g. a logo); give it a fixed size and `collapsable={false}`. */
+  mark?: ReactElement;
+}) {
   const { colors } = useAppTheme();
   return (
     <VStack
@@ -462,6 +469,7 @@ export function NativeSettingsCenteredFooter({ lines }: { lines: string[] }) {
         listRowInsets({ top: 10, leading: 0, bottom: 2, trailing: 0 }),
         frame({ maxWidth: Infinity, alignment: 'center' }),
       ]}>
+      {mark ? <RNHostView matchContents>{mark}</RNHostView> : null}
       {lines.map((line) => (
         <Text
           key={line}
