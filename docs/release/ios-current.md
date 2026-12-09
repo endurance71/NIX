@@ -6,8 +6,9 @@
 
 ## TestFlight — 1.1.1 (19), runtime 1.1.1
 
-Built 2026-12-09 with a local Xcode Archive (Path B) from `main` after PRs #70–#73. Upload status and the commit are
-recorded in the release register (`docs/DEPLOY_IOS_TESTFLIGHT.md` §24).
+Built 2026-12-09 with a local Xcode Archive (Path B) from `main` at `02ee35d` (PR #74) and **uploaded to App Store
+Connect** the same day (Xcode: "Upload succeeded"); processing in TestFlight was not yet confirmed at the time of writing.
+Also in the release register (`docs/DEPLOY_IOS_TESTFLIGHT.md` §24).
 
 - **Version and runtime 1.1.1:** the SDK 58 patch releases (`expo` 58.1.2, `expo-file-system` 58.0.17,
   `react-native-screens` 4.31.0, `expo-widgets` 58.0.32 and others; screens and widgets patches regenerated) change
