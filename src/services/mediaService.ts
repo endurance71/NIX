@@ -1,5 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { ImageManipulator, SaveFormat, type ImageRef } from 'expo-image-manipulator';
 import type { VideoThumbnail } from 'expo-video';
 import { generateVideoThumbnailAtTime } from '../lib/videoThumbnails';
 import { nowMs, trackDuration, trackEvent } from '../lib/telemetry';
@@ -161,30 +161,56 @@ function isTestRuntime() {
   return process.env.NODE_ENV === 'test' || typeof navigator === 'undefined';
 }
 
+function longEdgeResize(width: number, height: number) {
+  return height > width ? { height: TARGET_IMAGE_LONG_EDGE } : { width: TARGET_IMAGE_LONG_EDGE };
+}
+
+async function saveImageForUpload(image: ImageRef): Promise<{ uri: string }> {
+  return image.saveAsync({
+    compress: TARGET_IMAGE_QUALITY,
+    format: SaveFormat.JPEG,
+  });
+}
+
+/**
+ * Re-encodes an image to JPEG, scaling its longer edge down to TARGET_IMAGE_LONG_EDGE. Never
+ * upscales. With known source dimensions the resize is decided up front (one render); without
+ * them (e.g. a freshly baked overlay) the image is decoded first and its real size decides.
+ */
 async function reencodeImageForUpload(
   fileUri: string,
-  needsResize: boolean,
   sourceWidth?: number,
   sourceHeight?: number
 ): Promise<{ uri: string }> {
   const context = ImageManipulator.manipulate(fileUri);
   try {
-    if (needsResize) {
-      const portrait =
-        typeof sourceHeight === 'number'
-        && typeof sourceWidth === 'number'
-        && sourceHeight > sourceWidth;
-      if (portrait) context.resize({ height: TARGET_IMAGE_LONG_EDGE });
-      else context.resize({ width: TARGET_IMAGE_LONG_EDGE });
+    const dimensionsKnown =
+      typeof sourceWidth === 'number'
+      && typeof sourceHeight === 'number'
+      && sourceWidth > 0
+      && sourceHeight > 0;
+    if (dimensionsKnown && Math.max(sourceWidth, sourceHeight) > TARGET_IMAGE_LONG_EDGE) {
+      context.resize(longEdgeResize(sourceWidth, sourceHeight));
     }
-    const rendered = await context.renderAsync();
+    const decoded = await context.renderAsync();
     try {
-      return await rendered.saveAsync({
-        compress: TARGET_IMAGE_QUALITY,
-        format: SaveFormat.JPEG,
-      });
+      if (dimensionsKnown || Math.max(decoded.width, decoded.height) <= TARGET_IMAGE_LONG_EDGE) {
+        return await saveImageForUpload(decoded);
+      }
+      const resizeContext = ImageManipulator.manipulate(decoded);
+      try {
+        resizeContext.resize(longEdgeResize(decoded.width, decoded.height));
+        const resized = await resizeContext.renderAsync();
+        try {
+          return await saveImageForUpload(resized);
+        } finally {
+          resized.release();
+        }
+      } finally {
+        resizeContext.release();
+      }
     } finally {
-      rendered.release();
+      decoded.release();
     }
   } finally {
     context.release();
@@ -276,7 +302,7 @@ async function prepareImageCandidate(fileUri: string, options?: MediaUploadOptio
       needsResize,
     });
     const result = await withTimeout(
-      reencodeImageForUpload(fileUri, needsResize, sourceWidth, sourceHeight),
+      reencodeImageForUpload(fileUri, sourceWidth, sourceHeight),
       getCompressionTimeout(originalSizeBytes)
     );
     console.warn('[upload] image reencode done', { uriTail: result.uri.slice(-40) });

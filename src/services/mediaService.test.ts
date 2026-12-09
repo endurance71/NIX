@@ -23,6 +23,12 @@ const {
   mockStripImageLocation: vi.fn().mockResolvedValue(null),
 }));
 
+const mockImageState = vi.hoisted(() => ({
+  decoded: { width: 0, height: 0 },
+  resizeCalls: [] as { width?: number; height?: number }[],
+  rendered: [] as { width: number; height: number }[],
+}));
+
 vi.mock('../../modules/nix-media-overlay', () => ({
   stripVideoSharingMetadataAsync: mockStripMetadata,
   stripImageLocationAsync: mockStripImageLocation,
@@ -52,19 +58,41 @@ vi.mock('react-native-compressor', () => ({
 }));
 
 vi.mock('expo-image-manipulator', () => {
-  const image = {
+  const makeImage = (width: number, height: number) => ({
+    width,
+    height,
     saveAsync: vi.fn().mockResolvedValue({ uri: 'file:///tmp/out.jpg' }),
     release: vi.fn(),
-  };
-  const context = {
-    resize: vi.fn().mockReturnThis(),
-    renderAsync: vi.fn().mockResolvedValue(image),
-    release: vi.fn(),
-  };
+  });
+  const manipulate = vi.fn((source: unknown) => {
+    // A context starts from the decoded size of its source (file → test-configured size,
+    // ImageRef → its own size) and applies resize() keeping the aspect ratio.
+    const start =
+      typeof source === 'string'
+        ? mockImageState.decoded
+        : { width: (source as { width: number }).width, height: (source as { height: number }).height };
+    let target = { ...start };
+    const context = {
+      resize: vi.fn((size: { width?: number; height?: number }) => {
+        if (size.height !== undefined) {
+          target = { width: Math.round((start.width * size.height) / start.height), height: size.height };
+        } else if (size.width !== undefined) {
+          target = { width: size.width, height: Math.round((start.height * size.width) / start.width) };
+        }
+        mockImageState.resizeCalls.push(size);
+        return context;
+      }),
+      renderAsync: vi.fn(async () => {
+        const image = makeImage(target.width, target.height);
+        mockImageState.rendered.push(image);
+        return image;
+      }),
+      release: vi.fn(),
+    };
+    return context;
+  });
   return {
-    ImageManipulator: {
-      manipulate: vi.fn(() => context),
-    },
+    ImageManipulator: { manipulate },
     SaveFormat: { JPEG: 'jpeg' },
   };
 });
@@ -303,6 +331,58 @@ describe('prepareVideoForUpload progress', () => {
     await runOutsideTestRuntime(() => prepareVideoForUpload('file:///tmp/large.mov', { playbackDurationMs: 12_000 }));
 
     expect(mockStripMetadata).not.toHaveBeenCalled();
+  });
+});
+
+describe('prepareImageForUpload resize', () => {
+  async function prepareWithoutKnownSize(width: number, height: number) {
+    mockImageState.decoded = { width, height };
+    mockImageState.resizeCalls = [];
+    mockImageState.rendered = [];
+    mockGetInfoAsync
+      .mockResolvedValueOnce({ exists: true, size: 3 * 1024 * 1024 }) // baked original
+      .mockResolvedValue({ exists: true, size: 600 * 1024 }); // re-encoded JPEG
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'development';
+    vi.stubGlobal('navigator', { product: 'ReactNative' });
+    try {
+      // A baked photo reaches the queue without sourceWidth/sourceHeight.
+      return await prepareImageForUpload('file:///tmp/nix-text-overlay-baked.jpg');
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      vi.unstubAllGlobals();
+    }
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('scales a portrait image of unknown size by its height and never upscales it', async () => {
+    const prepared = await prepareWithoutKnownSize(1290, 2796);
+
+    expect(mockImageState.resizeCalls).toEqual([{ height: 1440 }]);
+    const output = mockImageState.rendered.at(-1)!;
+    expect(output.height).toBe(1440);
+    expect(output.width).toBeLessThan(1290);
+    expect(Math.max(output.width, output.height)).toBe(1440);
+    expect(prepared.uri).toBe('file:///tmp/out.jpg');
+  });
+
+  it('scales a landscape image of unknown size by its width', async () => {
+    await prepareWithoutKnownSize(2796, 1290);
+
+    expect(mockImageState.resizeCalls).toEqual([{ width: 1440 }]);
+    expect(mockImageState.rendered.at(-1)).toMatchObject({ width: 1440 });
+  });
+
+  it('does not resize an image of unknown size that is already within 1440 px', async () => {
+    const prepared = await prepareWithoutKnownSize(1080, 1350);
+
+    expect(mockImageState.resizeCalls).toEqual([]);
+    expect(mockImageState.rendered).toHaveLength(1);
+    expect(mockImageState.rendered[0]).toMatchObject({ width: 1080, height: 1350 });
+    expect(prepared.uri).toBe('file:///tmp/out.jpg');
   });
 });
 
