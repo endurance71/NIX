@@ -55,9 +55,6 @@ type PreviewMarkupToolsProps = {
   renderChrome: (slots: PreviewMarkupChromeSlots) => ReactNode;
   /** Safe-area bottom inset (sticker trash position). */
   bottomInset: number;
-  /** Tap on the media (next video segment). Swipes on the media change the filter. */
-  onTapMedia?: () => void;
-  tapMediaA11yLabel?: string;
 };
 
 export function PreviewMarkupTools({
@@ -74,11 +71,11 @@ export function PreviewMarkupTools({
   chromeVariant = 'glass',
   renderChrome,
   bottomInset,
-  onTapMedia,
-  tapMediaA11yLabel,
 }: PreviewMarkupToolsProps) {
   const { t } = useTranslation();
   const canvasRef = useRef<NixDrawingCanvasHandle>(null);
+  // A tap anywhere on the media opens the caption bar (or edits the caption), as on Snapchat.
+  const startTextEditingRef = useRef<(() => void) | null>(null);
   const [emojiSheetOpen, setEmojiSheetOpen] = useState(false);
   const layersEnabled = supportsMediaFiltersAndStickers();
   const filter: MediaFilterId = drawingOverlay?.filter ?? DEFAULT_MEDIA_FILTER_ID;
@@ -189,8 +186,8 @@ export function PreviewMarkupTools({
         <PreviewFilterSwipeLayer
           filter={filter}
           onChangeFilter={setFilter}
-          onTap={onTapMedia}
-          tapA11yLabel={tapMediaA11yLabel}
+          onTap={() => startTextEditingRef.current?.()}
+          tapA11yLabel={t('preview.addText')}
           enabled={!isDrawing}
           colors={colors}
         />
@@ -230,6 +227,7 @@ export function PreviewMarkupTools({
           colors={colors}
           chromeVariant={chromeVariant}
           stickerPointerEvents={isDrawing ? 'none' : 'box-none'}
+          startEditingRef={startTextEditingRef}
           renderTextButton={(startTextEditing) => (
             <View style={styles.normalTools}>
               <NativeChromeIconButton
