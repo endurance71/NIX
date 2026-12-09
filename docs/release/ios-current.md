@@ -4,6 +4,14 @@
 > Dated sprint plans and audit snapshots are historical evidence and must link
 > here instead of presenting their old binary state as current.
 
+## Next binary — 1.1.1, runtime 1.1.1 (not built yet)
+
+On 2026-12-09 `main` moves to **version and runtime 1.1.1**: the SDK 58 patch releases (`expo` 58.1.2,
+`expo-file-system` 58.0.17, `react-native-screens` 4.31.0, `expo-widgets` 58.0.32 and others, with the screens and
+widgets patches regenerated) change native code. **No OTA from `main` reaches build 18 any more**, and none should be
+published for runtime 1.1.1 until a 1.1.1 binary (local Xcode Archive, Path B) is in TestFlight. A JS hotfix for build
+18 would have to be published from a branch that still has the 1.1.0 lockfile and runtime.
+
 ## TestFlight — 1.1.0 (18), runtime 1.1.0
 
 Build 18 (local Archive from `7b55724`, the code `main` got in PR #60) is in TestFlight (NiX Internal QA and Team
