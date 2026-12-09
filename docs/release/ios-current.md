@@ -4,6 +4,14 @@
 > Dated sprint plans and audit snapshots are historical evidence and must link
 > here instead of presenting their old binary state as current.
 
+## App Review — 1.1.1 (19), submitted 2026-12-09
+
+**Submitted to App Review 2026-12-09 12:13 UTC** through the ASC API: version `6e9f4b46…` (release type MANUAL, so
+it waits for the owner after approval), build 19, review submission `d72dff52…`, state WAITING_FOR_REVIEW. What's New
+was set in pl and en-US. App Review Information (contact, demo account A, Notes, 3973 characters) carried over from
+1.0.13 unchanged. Before the submission the demo pair was checked: friends (accepted), no block, 6 saved text messages
+and 2 unviewed NiXes. Until a decision: no OTA to `production` except critical fixes.
+
 ## TestFlight — 1.1.1 (19), runtime 1.1.1
 
 Built 2026-12-09 with a local Xcode Archive (Path B) from `main` at `02ee35d` (PR #74) and **uploaded to App Store
