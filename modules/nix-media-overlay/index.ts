@@ -11,6 +11,7 @@ import {
 import type { MediaDrawingOverlay } from '../../src/types/mediaDrawingOverlay';
 import { nativeFilterMatrix } from '../../src/lib/mediaFilters';
 import { toNativeStickers, type NativeEmojiSticker } from '../../src/lib/previewStickers';
+import { toNativeFilePath } from '../../src/lib/nativeFilePath';
 
 type BakeArgs = {
   sourceUri: string;
@@ -167,18 +168,19 @@ export async function stripVideoSharingMetadataAsync(
   const strip = NixMediaOverlay?.stripVideoSharingMetadataAsync;
   if (!strip) return null;
   await ensureParentDir(targetUri);
-  return strip.call(NixMediaOverlay, sourceUri, targetUri);
+  return strip.call(NixMediaOverlay, toNativeFilePath(sourceUri), toNativeFilePath(targetUri));
 }
 
 /**
  * Copies a photo without its GPS block, keeping the encoded pixels. Resolves the new file URI, or
- * null when the photo had no location or the binary cannot do it.
+ * null when the photo had no location or the binary cannot do it. The native side only drops the
+ * `file://` prefix, so it gets decoded paths: a staged upload sits under `Application Support`.
  */
 export async function stripImageLocationAsync(sourceUri: string, targetUri: string): Promise<string | null> {
   const strip = NixMediaOverlay?.stripImageLocationAsync;
   if (!strip) return null;
   await ensureParentDir(targetUri);
-  return strip.call(NixMediaOverlay, sourceUri, targetUri);
+  return strip.call(NixMediaOverlay, toNativeFilePath(sourceUri), toNativeFilePath(targetUri));
 }
 
 async function ensureParentDir(targetUri: string) {
