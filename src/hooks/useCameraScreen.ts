@@ -10,7 +10,6 @@ import {
   type AvailableLenses,
   type LensInfo,
   type CameraOrientation,
-  type ResponsiveOrientationChanged,
 } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
@@ -64,7 +63,6 @@ import {
 import { createCameraStyles } from '../components/camera/cameraScreen.styles';
 import { setNativeVideoTorchForRecording } from '../lib/videoTorchSession';
 import { HOLD_ZOOM_GAIN } from '../lib/cameraHoldZoom';
-import { needsUprightRotation, rotatePhotoUpright, uprightCaptureOrientation } from '../lib/uprightCapture';
 import {
   addCaptureEventListener,
   boostScreenBrightnessAsync,
@@ -103,6 +101,12 @@ import {
 const VIDEO_RECORDING_MAX_FILE_SIZE_BYTES = 90 * 1024 * 1024;
 /** Lets the white screen reach full brightness and the front camera re-expose before the shot. */
 const FRONT_SCREEN_FLASH_WARMUP_MS = 350;
+/**
+ * NiX ignores how the phone is held: the UI is portrait-only and the camera captures in the
+ * interface orientation (no `responsiveOrientationWhenOrientationLocked`), so every photo and
+ * video is stored upright exactly as framed on screen, never sideways or upside down.
+ */
+const CAPTURE_ORIENTATION: CameraOrientation = 'portrait';
 const VIDEO_TORCH_PROP_COMMIT_DELAY_MS = 50;
 /** Picked videos may run a frame or two past the limit after export rounding. */
 const PICKED_VIDEO_DURATION_TOLERANCE_MS = 500;
@@ -189,7 +193,6 @@ export type CameraScreenViewModel = {
   exitToChat: () => void;
   onCameraReady: () => void;
   onAvailableLensesChanged: (event: AvailableLenses) => void;
-  onResponsiveOrientationChanged: (event: ResponsiveOrientationChanged) => void;
   selectLens: (lensOptionId: string) => void;
   animatedShutterStyle: AnimatedStyle<ViewStyle>;
   animatedShutterInnerStyle: AnimatedStyle<ViewStyle>;
@@ -300,8 +303,6 @@ export function useCameraScreen(): CameraScreenViewModel {
   const safeStopRecordingRef = useRef<() => void>(() => {});
   const disableNativeVideoTorchRef = useRef<() => void>(() => {});
   const resetFocusRef = useRef<() => void>(() => {});
-  const cameraOrientationRef = useRef<CameraOrientation | null>(null);
-  const orientationWaitersRef = useRef<Set<() => void>>(new Set());
 
   const shutterScale = useSharedValue(1);
   /** Reduce Motion stand-in for the press scale: a dim instead of a size change. */
@@ -681,29 +682,6 @@ export function useCameraScreen(): CameraScreenViewModel {
     [applyAvailableLenses]
   );
 
-  const onResponsiveOrientationChanged = useCallback((event: ResponsiveOrientationChanged) => {
-    cameraOrientationRef.current = event.orientation;
-    for (const resolve of orientationWaitersRef.current) resolve();
-    orientationWaitersRef.current.clear();
-  }, []);
-
-  const waitForResponsiveOrientation = async (): Promise<CameraOrientation | null> => {
-    if (cameraOrientationRef.current) {
-      return cameraOrientationRef.current;
-    }
-
-    await new Promise<void>((resolve) => {
-      const finish = () => {
-        clearTimeout(timeout);
-        orientationWaitersRef.current.delete(finish);
-        resolve();
-      };
-      const timeout = setTimeout(finish, 180);
-      orientationWaitersRef.current.add(finish);
-    });
-    return cameraOrientationRef.current;
-  };
-
   const selectLens = useCallback(
     (nextLensOptionId: string) => {
       const option = findLensOptionById(lensOptions, nextLensOptionId);
@@ -975,7 +953,6 @@ export function useCameraScreen(): CameraScreenViewModel {
       async () => {
         let result: { uri?: string } | undefined;
         let recordingCodec: 'avc1' | 'hvc1' = 'avc1';
-        let captureOrientation: CameraOrientation | null = null;
         let attemptedRecord = false;
         const sessionStartedAt = nowMs();
         recordingStartedRef.current = false;
@@ -1005,8 +982,6 @@ export function useCameraScreen(): CameraScreenViewModel {
           dispatchCameraUi({ type: 'SET_CAPTURE_ERROR', captureError: t('camera.unavailable') });
           return;
         }
-
-        captureOrientation = await waitForResponsiveOrientation();
 
         const maxDurSec = Math.max(1, Math.ceil(VIDEO_TOTAL_MAX_DURATION_MS / 1000));
         attemptedRecord = true;
@@ -1093,7 +1068,7 @@ export function useCameraScreen(): CameraScreenViewModel {
             duration_recorded_ms: durationMs,
             codec: recordingCodec,
             bitrate: VIDEO_RECORDING_BITRATE,
-            capture_orientation: captureOrientation ?? 'unknown',
+            capture_orientation: CAPTURE_ORIENTATION,
             picture_size: CAMERA_CAPTURE_PROFILE.pictureSize,
             video_quality: CAMERA_CAPTURE_PROFILE.videoQuality,
             video_stabilization_mode: CAMERA_CAPTURE_PROFILE.videoStabilizationMode,
@@ -1101,7 +1076,7 @@ export function useCameraScreen(): CameraScreenViewModel {
           setSegments([{
             uri: result.uri,
             durationMs,
-            captureOrientation: captureOrientation ?? undefined,
+            captureOrientation: CAPTURE_ORIENTATION,
           }]);
           router.push({
             pathname: '/preview',
@@ -1278,7 +1253,6 @@ export function useCameraScreen(): CameraScreenViewModel {
               await new Promise((resolve) => setTimeout(resolve, FRONT_SCREEN_FLASH_WARMUP_MS));
             }
             logVideoTorchEvent('before-takePictureAsync', {}, { facing });
-            const captureOrientation = await waitForResponsiveOrientation();
             // Selfie stills are mirrored by the `mirror` prop on CameraView (the per-call option
             // is deprecated), so they match the preview.
             const photo = await camera.takePictureAsync({
@@ -1297,21 +1271,14 @@ export function useCameraScreen(): CameraScreenViewModel {
                 status: 'success',
                 width: photo.width,
                 height: photo.height,
-                capture_orientation: captureOrientation ?? 'unknown',
+                capture_orientation: CAPTURE_ORIENTATION,
               });
-              // A portrait-only camera never means to store a still upside down (see uprightCapture).
-              let still = { uri: photo.uri, width: photo.width, height: photo.height };
-              if (needsUprightRotation(captureOrientation)) {
-                try {
-                  still = await rotatePhotoUpright(photo.uri);
-                } catch (rotateError) {
-                  console.warn('Nie udało się obrócić zdjęcia', rotateError);
-                }
-              }
               // Navigate immediately — bake/compress happens at send in mediaService.
               setPhotoDraft({
-                ...still,
-                captureOrientation: uprightCaptureOrientation(captureOrientation),
+                uri: photo.uri,
+                width: photo.width,
+                height: photo.height,
+                captureOrientation: CAPTURE_ORIENTATION,
               });
               trackDuration('photo_preview_nav_ms', captureStartedAt, {
                 status: 'success',
@@ -1778,7 +1745,6 @@ export function useCameraScreen(): CameraScreenViewModel {
     exitToChat,
     onCameraReady,
     onAvailableLensesChanged,
-    onResponsiveOrientationChanged,
     selectLens,
     animatedShutterStyle,
     animatedShutterInnerStyle,

@@ -122,7 +122,6 @@ function CameraPreview({ vm }: Props) {
     toggleFocusLockAtCenter,
     onCameraReady,
     onAvailableLensesChanged,
-    onResponsiveOrientationChanged,
   } = vm;
   const cameraLightProps = getCameraLightProps({
     captureMode,
@@ -237,8 +236,6 @@ function CameraPreview({ vm }: Props) {
         enableTorch={cameraLightProps.enableTorch}
         onCameraReady={onCameraReady}
         onAvailableLensesChanged={onAvailableLensesChanged}
-        responsiveOrientationWhenOrientationLocked
-        onResponsiveOrientationChanged={onResponsiveOrientationChanged}
         selectedLens={selectedLens ?? undefined}
         active={cameraActive}
         pictureSize={CAMERA_CAPTURE_PROFILE.pictureSize}
