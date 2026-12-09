@@ -129,7 +129,7 @@ index 9236b1b..c5a6c8c 100644
      let request = CaptureRequest(
        exif: options.exif,
 diff --git a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
-index 9ac259a..6b30ef4 100644
+index 9ac259a..1cf6fac 100644
 --- a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
 +++ b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
 @@ -25,6 +25,9 @@ protocol CameraSessionManagerDelegate: AnyObject {
@@ -206,7 +206,18 @@ index 9ac259a..6b30ef4 100644
    }
  
    func updateSessionAudioIsMuted(withSessionConfiguration: Bool = true) {
-@@ -178,22 +197,89 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -165,6 +184,10 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+     }
+ 
+     if !delegate.isMuted && delegate.mode == .video {
++      // With the microphone in the session iOS mutes haptics, so the "recording started" tap was
++      // never felt. Allow them for the whole recording (the capture session keeps this setting
++      // when it configures the app's audio session).
++      try? AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(true)
+       if let audioCapturedevice = AVCaptureDevice.default(for: .audio) {
+         do {
+           let audioDeviceInput = try AVCaptureDeviceInput(device: audioCapturedevice)
+@@ -178,22 +201,89 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      }
    }
  
@@ -299,7 +310,7 @@ index 9ac259a..6b30ef4 100644
    func setFocusMode() {
      guard let device = captureDeviceInput?.device, let delegate else {
        return
-@@ -241,23 +327,29 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -241,23 +331,29 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
    }
  
    func setupMovieFileCapture(withSessionConfiguration: Bool = true) {
@@ -334,7 +345,7 @@ index 9ac259a..6b30ef4 100644
        return
      }
      if withSessionConfiguration {
-@@ -271,10 +363,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -271,10 +367,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      if session.outputs.contains(videoFileOutput) {
        session.removeOutput(videoFileOutput)
        self.videoFileOutput = nil
@@ -347,7 +358,7 @@ index 9ac259a..6b30ef4 100644
      runtimeErrorTask?.cancel()
      runtimeErrorTask = nil
  
-@@ -298,6 +392,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -298,6 +396,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
        session.removeOutput(output)
      }
      session.commitConfiguration()
@@ -355,7 +366,7 @@ index 9ac259a..6b30ef4 100644
    }
  
    func addErrorNotification() {
-@@ -345,6 +440,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -345,6 +444,7 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      guard let delegate else {
        return
      }
@@ -363,7 +374,7 @@ index 9ac259a..6b30ef4 100644
  
      self.minZoomFactor = minZoomFactor
      if captureDeviceInput?.device.uniqueID == device.uniqueID {
-@@ -355,8 +451,13 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -355,8 +455,13 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      session.beginConfiguration()
      defer {
        session.commitConfiguration()
@@ -377,7 +388,7 @@ index 9ac259a..6b30ef4 100644
      }
      if let captureDeviceInput {
        session.removeInput(captureDeviceInput)
-@@ -368,8 +469,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -368,8 +473,12 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
          session.addInput(deviceInput)
          captureDeviceInput = deviceInput
          updateZoom()
@@ -390,7 +401,7 @@ index 9ac259a..6b30ef4 100644
        delegate.onMountError(["message": "Camera could not be started - \(error.localizedDescription)"])
      }
    }
-@@ -384,18 +489,57 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -384,18 +493,57 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      return AVCaptureDevice.default(for: .video) != nil
    }
  
@@ -450,7 +461,7 @@ index 9ac259a..6b30ef4 100644
      guard hasAvailableCameraDevice else {
        return
      }
-@@ -414,6 +558,8 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -414,6 +562,8 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
  
      let photoOutput = AVCapturePhotoOutput()
      photoOutput.isLivePhotoCaptureEnabled = false
@@ -459,7 +470,7 @@ index 9ac259a..6b30ef4 100644
      session.beginConfiguration()
      if session.canAddOutput(photoOutput) {
        session.addOutput(photoOutput)
-@@ -427,10 +573,39 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -427,10 +577,39 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
  
      configureResponsiveCapture(photoOutput)
  
