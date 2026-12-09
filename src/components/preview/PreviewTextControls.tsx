@@ -45,6 +45,11 @@ type PreviewTextToolsProps = {
   renderChrome: (slots: PreviewTextChromeSlots) => ReactNode;
   renderTextButton?: (startEditing: () => void) => ReactNode;
   stickerPointerEvents?: 'box-none' | 'none';
+  /**
+   * Filled with „start editing” while the caption is not being edited (null while it is), so a
+   * tap on the media can open the caption bar like the Text button (Snapchat-style).
+   */
+  startEditingRef?: { current: (() => void) | null };
 };
 
 function resolveStickerContent(
@@ -104,6 +109,7 @@ export function PreviewTextTools({
   renderChrome,
   renderTextButton,
   stickerPointerEvents = 'box-none',
+  startEditingRef,
 }: PreviewTextToolsProps) {
   const { t } = useTranslation();
   const motionEnabled = useMotionEnabled();
@@ -121,6 +127,14 @@ export function PreviewTextTools({
   });
   const [stickerExiting, setStickerExiting] = useState(false);
   const stickerExitActionRef = useRef<'confirm' | 'delete' | null>(null);
+
+  useEffect(() => {
+    if (!startEditingRef) return undefined;
+    startEditingRef.current = controls.isEditing ? null : controls.startEditing;
+    return () => {
+      startEditingRef.current = null;
+    };
+  });
 
   const minTop = clampTopPx;
   const maxTop = clampTopPx + controls.usableHeight;

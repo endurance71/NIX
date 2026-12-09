@@ -657,7 +657,7 @@ function PreviewVideoMedia({
   paused: boolean;
   muted: boolean;
   filterMatrix: number[];
-  /** The editor's filter swipe layer handles taps (next segment) itself. */
+  /** The editor's filter swipe layer handles taps itself (they open the caption bar). */
   tapHandledByEditor: boolean;
   styles: ReturnType<typeof createStyles>;
 }) {
@@ -964,10 +964,6 @@ function PreviewVideoContent({
         colors={colors}
         chromeVariant="glass"
         bottomInset={insets.bottomContentInset}
-        onTapMedia={
-          segments.length > 1 && videoReady && !videoError ? advanceClip : undefined
-        }
-        tapMediaA11yLabel={t('preview.nextSegmentA11y')}
         renderChrome={(slots) => (
           <PreviewVideoChrome
             slots={slots}
