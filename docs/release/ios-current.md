@@ -39,6 +39,16 @@ JS only, no native or dependency changes) on top of the two OTAs above. Checked 
 typecheck, 1295 tests, `check:ios-config`, `check:release-env`. When it was published, the EAS "Lint and test" step and
 the `runtime` check for `30c6d47` were still running. Not yet checked on a device.
 
+**Rolled back (2026-12-08, ~18:27 UTC):** after the third OTA, photo/video NiXes stopped sending. A tester's chat showed
+"Błąd wysyłania" and no `begin-media-upload` call reached the backend after 16:11 UTC; text messages were not
+affected. The owner republished the second OTA (`5e2e8669`, source `b8a475a`, without PR #62) as update group
+`0f26f8ab-6757-4f46-b35e-ea8498d93bf3` (iOS update `01a256e7-b695-7dfd-b68b-ec5c0739abcd`), and the `production`
+manifest for runtime 1.1.0 now serves it. `main` still contains PR #62: **do not publish an OTA from `main`** until
+the upload regression is found and fixed. After the rollback a new photo sent normally (18:31 UTC,
+`begin-media-upload` and `finalize-media-upload` both 200). The device ran the third OTA from ~16:40 UTC; its one send
+attempt failed on the device before any request reached the backend, so the error code was never reported. One
+attempt per version is thin evidence: PR #62 is the suspect, and the root cause is still being investigated.
+
 ## Released — 1.0.13 (17), 2026-12-08
 
 **Approved by App Review and released 2026-12-08.** The submission `8db797c3…` is COMPLETE, and the version was
