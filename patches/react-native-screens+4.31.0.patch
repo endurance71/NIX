@@ -1,10 +1,10 @@
 diff --git a/node_modules/react-native-screens/ios/RNSFullWindowOverlay.mm b/node_modules/react-native-screens/ios/RNSFullWindowOverlay.mm
-index 1a820b4..8f11c55 100644
+index 9c36f61..14e8ff5 100644
 --- a/node_modules/react-native-screens/ios/RNSFullWindowOverlay.mm
 +++ b/node_modules/react-native-screens/ios/RNSFullWindowOverlay.mm
 @@ -11,6 +11,99 @@
  #import <react/renderer/components/rnscreens/RCTComponentViewHelpers.h>
- #import <rnscreens/RNSFullWindowOverlayComponentDescriptor.h>
+ #import <react/renderer/components/rnscreens/RNSFullWindowOverlayComponentDescriptor.h>
  
 +// NiX patch (NOTIF-6): host the overlay container in its own pass-through UIWindow.
 +// Upstream adds the container as a subview of the key window once, so any UIKit presentation
