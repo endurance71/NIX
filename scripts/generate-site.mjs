@@ -9,6 +9,14 @@ const checkOnly = process.argv.includes('--check');
 const contact = 'nix@shipapp.pl';
 const appStoreId = '6791332379';
 const appStoreUrl = `https://apps.apple.com/app/id${appStoreId}`;
+
+// Apple's official "Download on the App Store" badge (toolbox.marketingtools.apple.com), unmodified and
+// localized: black on light backgrounds, white on dark ones. The label is text, not the image's alt, so the
+// Markdown copy for AI agents (scripts/llms drops images) keeps the link.
+function appStoreBadge(t) {
+  const base = `/img/app-store/${t.lang}`;
+  return `<a class="store-badge" href="${appStoreUrl}"><picture><source srcset="${base}-white.svg" media="(prefers-color-scheme: dark)" /><img src="${base}-black.svg" alt="" width="150" height="50" /></picture><span class="visually-hidden">${escape(t.cta)}</span></a>`;
+}
 const ROOT = 'web/site';
 
 // Styles and script are linked with a hash of their contents, so a change reaches visitors at once
@@ -74,7 +82,7 @@ const copy = {
     taglineAccent: 'między wami.',
     trust: ['Bez reklam', 'Bez śledzenia', 'Moderacja przed doręczeniem', 'Od 16 lat'],
     lead: 'Zdjęcia, filmy i rozmowy, które znikają. Tylko z ludźmi, których zaprosisz — bez obcych, bez reklam i bez presji lajków.',
-    cta: 'Pobierz z App Store',
+    cta: 'Pobierz w App Store',
     contact: 'Napisz do nas',
     demo: {
       sticker: 'Sobota! 🔥',
@@ -421,7 +429,7 @@ function landing(t) {
           <h1>${escape(t.taglineLead)} <span class="accent">${escape(t.taglineAccent)}</span></h1>
           <p class="lead">${escape(t.lead)}</p>
           <div class="actions">
-            <a class="button primary" href="${appStoreUrl}">${escape(t.cta)}</a>
+            ${appStoreBadge(t)}
             <a class="button" href="mailto:${contact}">${escape(t.contact)}</a>
           </div>
           <ul class="trust">${t.trust.map((item) => `<li>${icon('check')}${escape(item)}</li>`).join('')}</ul>
@@ -474,7 +482,7 @@ function landing(t) {
         <h2>${escape(t.finalTitle)}</h2>
         <p>${escape(t.finalLead)}</p>
         <div class="actions">
-          <a class="button primary" href="${appStoreUrl}">${escape(t.cta)}</a>
+          ${appStoreBadge(t)}
           <a class="button" href="mailto:${contact}">${contact}</a>
         </div>
       </section>
