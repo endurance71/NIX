@@ -8,7 +8,7 @@
     <meta name="color-scheme" content="light dark" />
     <title>Kontynuuj w NiX</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/site.css?v=3cc47c8c81" />
+    <link rel="stylesheet" href="/site.css?v=3bbfe82c26" />
     <script>
       (function () {
         var params = new URLSearchParams(location.search);
@@ -41,7 +41,7 @@
            data-en="On the iPhone with NiX, tap the button below. Or just enter the 6-digit code from the email in the app.">Na iPhonie z NiX dotknij przycisku poniżej. Możesz też po prostu wpisać w aplikacji 6-cyfrowy kod z maila.</p>
         <div class="actions">
           <a class="button primary" id="open-app" hidden data-pl="Otwórz w NiX" data-en="Open in NiX">Otwórz w NiX</a>
-          <a class="button" href="https://apps.apple.com/app/id6791332379" data-pl="Pobierz NiX" data-en="Get NiX">Pobierz NiX</a>
+          <a class="store-badge" href="https://apps.apple.com/app/id6791332379"><picture><source srcset="/img/app-store/pl-white.svg" media="(prefers-color-scheme: dark)" /><img src="/img/app-store/pl-black.svg" alt="" width="150" height="50" /></picture><span class="visually-hidden" data-pl="Pobierz w App Store" data-en="Download on the App Store">Pobierz w App Store</span></a>
         </div>
         <p class="fine" data-pl="Ta strona nie zapisuje ani nie wysyła kodu z linku." data-en="This page doesn’t store or send the code from your link.">Ta strona nie zapisuje ani nie wysyła kodu z linku.</p>
       </section>
@@ -53,6 +53,10 @@
           document.documentElement.lang = 'en';
           document.title = 'Continue in NiX';
           document.querySelectorAll('[data-en]').forEach(function (node) { node.textContent = node.getAttribute('data-en'); });
+          document.querySelectorAll('.store-badge source, .store-badge img').forEach(function (node) {
+          var attr = node.tagName === 'SOURCE' ? 'srcset' : 'src';
+          node.setAttribute(attr, node.getAttribute(attr).replace('/app-store/pl-', '/app-store/en-'));
+        });
         }
         var button = document.getElementById('open-app');
         if (window.nixAuthLink) {

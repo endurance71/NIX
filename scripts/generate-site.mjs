@@ -7,6 +7,22 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const checkOnly = process.argv.includes('--check');
 const contact = 'nix@shipapp.pl';
+const appStoreId = '6791332379';
+const appStoreUrl = `https://apps.apple.com/app/id${appStoreId}`;
+
+// Apple's official "Download on the App Store" badge (toolbox.marketingtools.apple.com), unmodified and
+// localized: black on light backgrounds, white on dark ones. The label is text, not the image's alt, so the
+// Markdown copy for AI agents (scripts/llms drops images) keeps the link.
+const badgeLabel = { pl: 'Pobierz w App Store', en: 'Download on the App Store' };
+function appStoreBadge(lang) {
+  const base = `/img/app-store/${lang}`;
+  return `<a class="store-badge" href="${appStoreUrl}"><picture><source srcset="${base}-white.svg" media="(prefers-color-scheme: dark)" /><img src="${base}-black.svg" alt="" width="150" height="50" /></picture><span class="visually-hidden" data-pl="${badgeLabel.pl}" data-en="${badgeLabel.en}">${badgeLabel[lang]}</span></a>`;
+}
+// The single-page /invite/ and /auth/confirm/ pick their language in the browser: this swaps the badge too.
+const badgeToEnglish = `document.querySelectorAll('.store-badge source, .store-badge img').forEach(function (node) {
+          var attr = node.tagName === 'SOURCE' ? 'srcset' : 'src';
+          node.setAttribute(attr, node.getAttribute(attr).replace('/app-store/pl-', '/app-store/en-'));
+        });`;
 const ROOT = 'web/site';
 
 // Styles and script are linked with a hash of their contents, so a change reaches visitors at once
@@ -72,7 +88,6 @@ const copy = {
     taglineAccent: 'między wami.',
     trust: ['Bez reklam', 'Bez śledzenia', 'Moderacja przed doręczeniem', 'Od 16 lat'],
     lead: 'Zdjęcia, filmy i rozmowy, które znikają. Tylko z ludźmi, których zaprosisz — bez obcych, bez reklam i bez presji lajków.',
-    cta: 'Wkrótce w App Store',
     contact: 'Napisz do nas',
     demo: {
       sticker: 'Sobota! 🔥',
@@ -138,7 +153,7 @@ const copy = {
       ['person', 'Twoje konto, Twoje dane', 'Konto usuniesz w aplikacji w kilka chwil. Co i kiedy usuwamy, opisuje polityka prywatności.'],
     ],
     finalTitle: 'Twoi ludzie. Twoje chwile. Twój NiX.',
-    finalLead: 'Już wkrótce w App Store. Chcesz być wśród pierwszych? Napisz do nas.',
+    finalLead: 'NiX jest już w App Store. Pobierz go i zaproś swoich ludzi.',
     brand: 'NiX jest marką ShipApp',
     legal: { privacy: 'Polityka prywatności', terms: 'Regulamin', support: 'Pomoc' },
     paths: { privacy: '/privacy/', terms: '/terms/', support: '/support/' },
@@ -155,7 +170,6 @@ const copy = {
     taglineAccent: 'between you.',
     trust: ['No ads', 'No tracking', 'Checked before delivery', '16+'],
     lead: 'Photos, videos and chats that disappear. Only with people you invite — no strangers, no ads, no pressure to collect likes.',
-    cta: 'Coming soon to the App Store',
     contact: 'Contact us',
     demo: {
       sticker: 'Saturday! 🔥',
@@ -221,7 +235,7 @@ const copy = {
       ['person', 'Your account, your data', 'Delete your account in the app in moments. The privacy policy explains what we delete and when.'],
     ],
     finalTitle: 'Your people. Your moments. Your NiX.',
-    finalLead: 'Coming soon to the App Store. Want to be among the first? Get in touch.',
+    finalLead: 'NiX is now on the App Store. Download it and invite your people.',
     brand: 'NiX is a ShipApp brand',
     legal: { privacy: 'Privacy policy', terms: 'Terms of service', support: 'Support' },
     paths: { privacy: '/privacy/en/', terms: '/terms/en/', support: '/support/en/' },
@@ -385,6 +399,7 @@ function landing(t) {
     <meta property="og:image:height" content="630" />
     <meta property="og:locale" content="${t.lang === 'pl' ? 'pl_PL' : 'en_US'}" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="apple-itunes-app" content="app-id=${appStoreId}" />
     <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
     <link rel="canonical" href="https://nix.shipapp.pl${t.lang === 'pl' ? '/' : '/en/'}" />
@@ -418,7 +433,7 @@ function landing(t) {
           <h1>${escape(t.taglineLead)} <span class="accent">${escape(t.taglineAccent)}</span></h1>
           <p class="lead">${escape(t.lead)}</p>
           <div class="actions">
-            <span class="button primary" aria-disabled="true">${escape(t.cta)}</span>
+            ${appStoreBadge(t.lang)}
             <a class="button" href="mailto:${contact}">${escape(t.contact)}</a>
           </div>
           <ul class="trust">${t.trust.map((item) => `<li>${icon('check')}${escape(item)}</li>`).join('')}</ul>
@@ -471,7 +486,7 @@ function landing(t) {
         <h2>${escape(t.finalTitle)}</h2>
         <p>${escape(t.finalLead)}</p>
         <div class="actions">
-          <span class="button primary" aria-disabled="true">${escape(t.cta)}</span>
+          ${appStoreBadge(t.lang)}
           <a class="button" href="mailto:${contact}">${contact}</a>
         </div>
       </section>
@@ -566,7 +581,7 @@ function authConfirm() {
            data-en="On the iPhone with NiX, tap the button below. Or just enter the 6-digit code from the email in the app.">Na iPhonie z NiX dotknij przycisku poniżej. Możesz też po prostu wpisać w aplikacji 6-cyfrowy kod z maila.</p>
         <div class="actions">
           <a class="button primary" id="open-app" hidden data-pl="Otwórz w NiX" data-en="Open in NiX">Otwórz w NiX</a>
-          <a class="button" href="https://apps.apple.com/app/id6791332379" data-pl="Pobierz NiX" data-en="Get NiX">Pobierz NiX</a>
+          ${appStoreBadge('pl')}
         </div>
         <p class="fine" data-pl="Ta strona nie zapisuje ani nie wysyła kodu z linku." data-en="This page doesn’t store or send the code from your link.">Ta strona nie zapisuje ani nie wysyła kodu z linku.</p>
       </section>
@@ -578,6 +593,7 @@ function authConfirm() {
           document.documentElement.lang = 'en';
           document.title = 'Continue in NiX';
           document.querySelectorAll('[data-en]').forEach(function (node) { node.textContent = node.getAttribute('data-en'); });
+          ${badgeToEnglish}
         }
         var button = document.getElementById('open-app');
         if (window.nixAuthLink) {
@@ -630,7 +646,7 @@ function invite() {
            data-en="Have NiX? Tap “Open in NiX”. If not, install the app, then open this invitation link again to securely preview who invited you.">Masz NiX? Dotknij „Otwórz w NiX”. Jeśli nie, zainstaluj aplikację i ponownie otwórz ten link, aby bezpiecznie zobaczyć, kto Cię zaprosił.</p>
         <div class="actions">
           <a class="button primary" id="open-app" hidden data-pl="Otwórz w NiX" data-en="Open in NiX">Otwórz w NiX</a>
-          <a class="button" id="app-store" href="https://apps.apple.com/app/id6791332379" data-pl="Pobierz z App Store" data-en="Get it on the App Store">Pobierz z App Store</a>
+          ${appStoreBadge('pl')}
         </div>
         <p class="fine" data-pl="Ta strona nie ujawnia osoby zapraszającej i nie zapisuje tokenu zaproszenia." data-en="This page does not reveal the inviter and does not store the invitation token.">Ta strona nie ujawnia osoby zapraszającej i nie zapisuje tokenu zaproszenia.</p>
         <p class="fine"><a href="/privacy/" data-pl="Polityka prywatności" data-en="Privacy Policy">Polityka prywatności</a> · <a href="/terms/" data-pl="Regulamin" data-en="Terms">Regulamin</a></p>
@@ -643,8 +659,6 @@ function invite() {
           var button = document.getElementById('open-app');
           button.href = 'nix://friend-invite?token=' + match[1];
           button.hidden = false;
-        } else {
-          document.getElementById('app-store').classList.add('primary');
         }
         if ((navigator.language || '').toLowerCase().startsWith('pl')) return;
         document.documentElement.lang = 'en';
@@ -655,6 +669,7 @@ function invite() {
           node.setAttribute('content', description);
         });
         document.querySelectorAll('[data-en]').forEach(function (node) { node.textContent = node.getAttribute('data-en'); });
+        ${badgeToEnglish}
       })();
     </script>
   </body>

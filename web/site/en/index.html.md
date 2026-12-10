@@ -10,7 +10,7 @@ For iPhone
 
 Photos, videos and chats that disappear. Only with people you invite — no strangers, no ads, no pressure to collect likes.
 
-Coming soon to the App Store [Contact us](mailto:nix@shipapp.pl)
+[Download on the App Store](https://apps.apple.com/app/id6791332379) [Contact us](mailto:nix@shipapp.pl)
 
 - No ads
 - No tracking
@@ -102,6 +102,6 @@ Delete your account in the app in moments. The privacy policy explains what we d
 
 ## Your people. Your moments. Your NiX.
 
-Coming soon to the App Store. Want to be among the first? Get in touch.
+NiX is now on the App Store. Download it and invite your people.
 
-Coming soon to the App Store [nix@shipapp.pl](mailto:nix@shipapp.pl)
+[Download on the App Store](https://apps.apple.com/app/id6791332379) [nix@shipapp.pl](mailto:nix@shipapp.pl)
