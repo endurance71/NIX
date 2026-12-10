@@ -40,7 +40,7 @@
            data-en="Have NiX? Tap “Open in NiX”. If not, install the app, then open this invitation link again to securely preview who invited you.">Masz NiX? Dotknij „Otwórz w NiX”. Jeśli nie, zainstaluj aplikację i ponownie otwórz ten link, aby bezpiecznie zobaczyć, kto Cię zaprosił.</p>
         <div class="actions">
           <a class="button primary" id="open-app" hidden data-pl="Otwórz w NiX" data-en="Open in NiX">Otwórz w NiX</a>
-          <a class="button" id="app-store" href="https://apps.apple.com/app/id6791332379" data-pl="Pobierz z App Store" data-en="Get it on the App Store">Pobierz z App Store</a>
+          <a class="store-badge" href="https://apps.apple.com/app/id6791332379"><picture><source srcset="/img/app-store/pl-white.svg" media="(prefers-color-scheme: dark)" /><img src="/img/app-store/pl-black.svg" alt="" width="150" height="50" /></picture><span class="visually-hidden" data-pl="Pobierz w App Store" data-en="Download on the App Store">Pobierz w App Store</span></a>
         </div>
         <p class="fine" data-pl="Ta strona nie ujawnia osoby zapraszającej i nie zapisuje tokenu zaproszenia." data-en="This page does not reveal the inviter and does not store the invitation token.">Ta strona nie ujawnia osoby zapraszającej i nie zapisuje tokenu zaproszenia.</p>
         <p class="fine"><a href="/privacy/" data-pl="Polityka prywatności" data-en="Privacy Policy">Polityka prywatności</a> · <a href="/terms/" data-pl="Regulamin" data-en="Terms">Regulamin</a></p>
@@ -53,8 +53,6 @@
           var button = document.getElementById('open-app');
           button.href = 'nix://friend-invite?token=' + match[1];
           button.hidden = false;
-        } else {
-          document.getElementById('app-store').classList.add('primary');
         }
         if ((navigator.language || '').toLowerCase().startsWith('pl')) return;
         document.documentElement.lang = 'en';
@@ -65,6 +63,10 @@
           node.setAttribute('content', description);
         });
         document.querySelectorAll('[data-en]').forEach(function (node) { node.textContent = node.getAttribute('data-en'); });
+        document.querySelectorAll('.store-badge source, .store-badge img').forEach(function (node) {
+          var attr = node.tagName === 'SOURCE' ? 'srcset' : 'src';
+          node.setAttribute(attr, node.getAttribute(attr).replace('/app-store/pl-', '/app-store/en-'));
+        });
       })();
     </script>
   </body>
