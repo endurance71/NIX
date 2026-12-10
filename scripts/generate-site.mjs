@@ -7,6 +7,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const checkOnly = process.argv.includes('--check');
 const contact = 'nix@shipapp.pl';
+const appStoreId = '6791332379';
+const appStoreUrl = `https://apps.apple.com/app/id${appStoreId}`;
 const ROOT = 'web/site';
 
 // Styles and script are linked with a hash of their contents, so a change reaches visitors at once
@@ -72,7 +74,7 @@ const copy = {
     taglineAccent: 'między wami.',
     trust: ['Bez reklam', 'Bez śledzenia', 'Moderacja przed doręczeniem', 'Od 16 lat'],
     lead: 'Zdjęcia, filmy i rozmowy, które znikają. Tylko z ludźmi, których zaprosisz — bez obcych, bez reklam i bez presji lajków.',
-    cta: 'Wkrótce w App Store',
+    cta: 'Pobierz z App Store',
     contact: 'Napisz do nas',
     demo: {
       sticker: 'Sobota! 🔥',
@@ -138,7 +140,7 @@ const copy = {
       ['person', 'Twoje konto, Twoje dane', 'Konto usuniesz w aplikacji w kilka chwil. Co i kiedy usuwamy, opisuje polityka prywatności.'],
     ],
     finalTitle: 'Twoi ludzie. Twoje chwile. Twój NiX.',
-    finalLead: 'Już wkrótce w App Store. Chcesz być wśród pierwszych? Napisz do nas.',
+    finalLead: 'NiX jest już w App Store. Pobierz go i zaproś swoich ludzi.',
     brand: 'NiX jest marką ShipApp',
     legal: { privacy: 'Polityka prywatności', terms: 'Regulamin', support: 'Pomoc' },
     paths: { privacy: '/privacy/', terms: '/terms/', support: '/support/' },
@@ -155,7 +157,7 @@ const copy = {
     taglineAccent: 'between you.',
     trust: ['No ads', 'No tracking', 'Checked before delivery', '16+'],
     lead: 'Photos, videos and chats that disappear. Only with people you invite — no strangers, no ads, no pressure to collect likes.',
-    cta: 'Coming soon to the App Store',
+    cta: 'Download on the App Store',
     contact: 'Contact us',
     demo: {
       sticker: 'Saturday! 🔥',
@@ -221,7 +223,7 @@ const copy = {
       ['person', 'Your account, your data', 'Delete your account in the app in moments. The privacy policy explains what we delete and when.'],
     ],
     finalTitle: 'Your people. Your moments. Your NiX.',
-    finalLead: 'Coming soon to the App Store. Want to be among the first? Get in touch.',
+    finalLead: 'NiX is now on the App Store. Download it and invite your people.',
     brand: 'NiX is a ShipApp brand',
     legal: { privacy: 'Privacy policy', terms: 'Terms of service', support: 'Support' },
     paths: { privacy: '/privacy/en/', terms: '/terms/en/', support: '/support/en/' },
@@ -385,6 +387,7 @@ function landing(t) {
     <meta property="og:image:height" content="630" />
     <meta property="og:locale" content="${t.lang === 'pl' ? 'pl_PL' : 'en_US'}" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="apple-itunes-app" content="app-id=${appStoreId}" />
     <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
     <link rel="canonical" href="https://nix.shipapp.pl${t.lang === 'pl' ? '/' : '/en/'}" />
@@ -418,7 +421,7 @@ function landing(t) {
           <h1>${escape(t.taglineLead)} <span class="accent">${escape(t.taglineAccent)}</span></h1>
           <p class="lead">${escape(t.lead)}</p>
           <div class="actions">
-            <span class="button primary" aria-disabled="true">${escape(t.cta)}</span>
+            <a class="button primary" href="${appStoreUrl}">${escape(t.cta)}</a>
             <a class="button" href="mailto:${contact}">${escape(t.contact)}</a>
           </div>
           <ul class="trust">${t.trust.map((item) => `<li>${icon('check')}${escape(item)}</li>`).join('')}</ul>
@@ -471,7 +474,7 @@ function landing(t) {
         <h2>${escape(t.finalTitle)}</h2>
         <p>${escape(t.finalLead)}</p>
         <div class="actions">
-          <span class="button primary" aria-disabled="true">${escape(t.cta)}</span>
+          <a class="button primary" href="${appStoreUrl}">${escape(t.cta)}</a>
           <a class="button" href="mailto:${contact}">${contact}</a>
         </div>
       </section>

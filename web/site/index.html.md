@@ -10,7 +10,7 @@ Na iPhone’a
 
 Zdjęcia, filmy i rozmowy, które znikają. Tylko z ludźmi, których zaprosisz — bez obcych, bez reklam i bez presji lajków.
 
-Wkrótce w App Store [Napisz do nas](mailto:nix@shipapp.pl)
+[Pobierz z App Store](https://apps.apple.com/app/id6791332379) [Napisz do nas](mailto:nix@shipapp.pl)
 
 - Bez reklam
 - Bez śledzenia
@@ -102,6 +102,6 @@ Konto usuniesz w aplikacji w kilka chwil. Co i kiedy usuwamy, opisuje polityka p
 
 ## Twoi ludzie. Twoje chwile. Twój NiX.
 
-Już wkrótce w App Store. Chcesz być wśród pierwszych? Napisz do nas.
+NiX jest już w App Store. Pobierz go i zaproś swoich ludzi.
 
-Wkrótce w App Store [nix@shipapp.pl](mailto:nix@shipapp.pl)
+[Pobierz z App Store](https://apps.apple.com/app/id6791332379) [nix@shipapp.pl](mailto:nix@shipapp.pl)
