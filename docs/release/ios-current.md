@@ -4,15 +4,29 @@
 > Dated sprint plans and audit snapshots are historical evidence and must link
 > here instead of presenting their old binary state as current.
 
-## Next binary — 1.1.2, runtime 1.1.2 (not built yet)
+## TestFlight — 1.1.2 (20), runtime 1.1.2, uploaded 2026-12-11
 
-On 2026-12-11 `main` moves to **version and runtime 1.1.2**: `react-native` goes from 0.88.1 to 0.88.2, the patch
-release Expo SDK 58 now expects (Expo Doctor and `expo install --check` failed every PR on 0.88.1). The React Native
-pods change, so this is native code (DEPLOY_IOS_TESTFLIGHT.md section 5); the `react-native` patch carried over
-unchanged. **No OTA from `main` reaches build 19 (App Store and TestFlight 1.1.1) any more**, and none should be
-published for runtime 1.1.2 until a 1.1.2 binary (local Xcode Archive, Path B) is in TestFlight. A JS hotfix for 1.1.1
-users has to be published from a branch that still has the 0.88.1 lockfile and runtime 1.1.1, as was done with
-`claude/ota-1.1.1-upload-path`.
+**Build 20 was archived locally (Path B) and uploaded to App Store Connect on 2026-12-11 09:14 UTC** from `main` at
+`cdf16e2` plus the build-number bump (19 → 20 in `app.json`, both `Info.plist` files and `project.pbxproj`). Xcode 27.2
+(27B52); the export re-signed the app with Apple Distribution and `aps-environment = production`. Version and runtime
+1.1.2, channel `production`; the widget, notification service and share extensions are all 1.1.2 (20). Evidence (gates,
+archive and upload logs, the `.xcarchive`) is in `~/.nix-ops/release-1.1.2-20/`.
+
+What 1.1.2 brings over 1.1.1 (19): `react-native` 0.88.2 (the patch release Expo SDK 58 expects), the viewer honouring
+the sender's screenshot permission (`32241c3`), and the two upload fixes already shipped to 1.1.1 as OTAs (`a0482cd`,
+`3f28be3`). The screenshot fix comes with migration `20261015110000_capture_policy_sender_grant`, which changes what
+`get_capture_policy_for_sender` returns but not its signature, so the build works whether or not the migration is
+applied; the sender-grant behaviour needs it in production.
+
+The EAS Lint and test job could not start (free-plan CI minutes exhausted until 2027-01-01); its gates passed locally on
+the release tree: lint, typecheck, 1305 tests, knip, Expo Doctor 19/19, expo-install-check, ios-config, sentry,
+migrations, deno check and 110 tests, moderation worker, reviewed audit, release-env (test and check), React Doctor (CI
+and changed) and the Hermes production export.
+
+**No OTA from `main` reaches build 19 (App Store and TestFlight 1.1.1).** OTAs for runtime 1.1.2 reach only build 20, so
+publish one only after the owner confirms. A JS hotfix for 1.1.1 users has to be published from a branch that still has
+the 0.88.1 lockfile and runtime 1.1.1, as was done with `claude/ota-1.1.1-upload-path`. 1.1.2 is not submitted to App
+Review.
 
 ## Released — 1.1.1 (19), 2026-12-09
 
