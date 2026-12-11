@@ -4,6 +4,17 @@
 > Dated sprint plans and audit snapshots are historical evidence and must link
 > here instead of presenting their old binary state as current.
 
+## In App Review — 1.1.2 (20), submitted 2026-12-11
+
+**Submitted to App Review 2026-12-11 09:42 UTC** through the ASC API: version `971d4956…` (release type MANUAL, so it
+waits for the owner after approval), build 20, review submission `1056f721…`, state WAITING_FOR_REVIEW. What's New was
+set in pl and en-US (screenshots follow the friend's "Screenshot and save" setting, more reliable photo sending,
+stability fixes). Description and App Review Information (contact, demo account A with its password, Notes, 3973
+characters) carried over from 1.1.1 unchanged. Before the submission the demo pair was checked: friends (accepted), no
+block, 6 saved text messages and 2 unviewed NiXes (a photo and a video, A→B). Migration
+`20261015110000_capture_policy_sender_grant` is applied in production and the live `get_capture_policy_for_sender`
+matches it. Until a decision: no OTA to `production` except critical fixes.
+
 ## TestFlight — 1.1.2 (20), runtime 1.1.2, uploaded 2026-12-11
 
 **In TestFlight since 2026-12-11.** ASC build `d43de7c5…` processed to VALID (internal state IN_BETA_TESTING, expires
