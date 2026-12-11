@@ -4,6 +4,16 @@
 > Dated sprint plans and audit snapshots are historical evidence and must link
 > here instead of presenting their old binary state as current.
 
+## Next binary — 1.1.2, runtime 1.1.2 (not built yet)
+
+On 2026-12-11 `main` moves to **version and runtime 1.1.2**: `react-native` goes from 0.88.1 to 0.88.2, the patch
+release Expo SDK 58 now expects (Expo Doctor and `expo install --check` failed every PR on 0.88.1). The React Native
+pods change, so this is native code (DEPLOY_IOS_TESTFLIGHT.md section 5); the `react-native` patch carried over
+unchanged. **No OTA from `main` reaches build 19 (App Store and TestFlight 1.1.1) any more**, and none should be
+published for runtime 1.1.2 until a 1.1.2 binary (local Xcode Archive, Path B) is in TestFlight. A JS hotfix for 1.1.1
+users has to be published from a branch that still has the 0.88.1 lockfile and runtime 1.1.1, as was done with
+`claude/ota-1.1.1-upload-path`.
+
 ## Released — 1.1.1 (19), 2026-12-09
 
 **Approved by App Review and released 2026-12-09.** The review submission `d72dff52…` is COMPLETE; the version
