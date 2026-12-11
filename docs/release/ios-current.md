@@ -6,6 +6,10 @@
 
 ## TestFlight — 1.1.2 (20), runtime 1.1.2, uploaded 2026-12-11
 
+**In TestFlight since 2026-12-11.** ASC build `d43de7c5…` processed to VALID (internal state IN_BETA_TESTING, expires
+2027-03-11). It is in **NiX Internal QA** (assigned through the ASC API) and **Team (Expo)** (access to all builds),
+testers are notified automatically, and PL/EN What to Test is set (`~/.nix-ops/release-1.1.2-20/whatsnew.json`).
+
 **Build 20 was archived locally (Path B) and uploaded to App Store Connect on 2026-12-11 09:14 UTC** from `main` at
 `cdf16e2` plus the build-number bump (19 → 20 in `app.json`, both `Info.plist` files and `project.pbxproj`). Xcode 27.2
 (27B52); the export re-signed the app with Apple Distribution and `aps-environment = production`. Version and runtime
