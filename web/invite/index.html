@@ -26,6 +26,10 @@
       h1 { margin: 24px 0 10px; font-size: 30px; }
       p { color: #b8b8bd; font-size: 17px; line-height: 1.45; }
       a { display: block; margin-top: 28px; padding: 14px 18px; border-radius: 14px; background: #fff; color: #000; text-decoration: none; font-weight: 700; }
+      /* Apple's official badge, unmodified; the white one, because this page is always black. */
+      a.store-badge { display: inline-block; padding: 0; border-radius: 9px; background: none; }
+      .store-badge img { display: block; width: auto; height: 50px; }
+      .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
       small { display: block; margin-top: 18px; color: #77777d; line-height: 1.4; }
     </style>
   </head>
@@ -34,7 +38,7 @@
       <div class="mark" aria-label="NiX">NiX</div>
       <h1 data-i18n="title">Prywatne zaproszenie NiX</h1>
       <p data-i18n="body">Zainstaluj NiX, a następnie ponownie otwórz ten link, aby bezpiecznie zobaczyć, kto Cię zaprosił.</p>
-      <a id="store-link" href="https://apps.apple.com/app/id6791332379" data-i18n="action">Otwórz App Store</a>
+      <a id="store-link" class="store-badge" href="https://apps.apple.com/app/id6791332379"><img src="/nix-app-store-pl.svg" alt="" width="150" height="50" /><span class="visually-hidden" data-i18n="action">Pobierz w App Store</span></a>
       <small data-i18n="privacy">Ta strona nie ujawnia osoby zapraszającej i nie zapisuje tokenu zaproszenia.</small>
       <small><a href="/privacy/" data-i18n="privacyLink">Polityka prywatności</a> · <a href="/terms/" data-i18n="termsLink">Regulamin</a></small>
     </main>
@@ -47,7 +51,7 @@
           description: 'Install NiX and open this link again to see who invited you.',
           title: 'Private NiX invitation',
           body: 'Install NiX, then open this invitation link again to securely preview who invited you.',
-          action: 'Open App Store',
+          action: 'Download on the App Store',
           privacy: 'This page does not reveal the inviter and does not store the invitation token.',
           privacyLink: 'Privacy Policy',
           termsLink: 'Terms'
@@ -63,6 +67,7 @@
         document.querySelectorAll('[data-i18n]').forEach((node) => {
           node.textContent = copy.en[node.dataset.i18n];
         });
+        document.querySelector('#store-link img').src = '/nix-app-store-en.svg';
       }
     </script>
   </body>
