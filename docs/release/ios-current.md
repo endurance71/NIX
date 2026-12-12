@@ -13,6 +13,20 @@ PENDING_DEVELOPER_RELEASE (release type MANUAL) and, at the owner's request, was
 publish one only after the owner confirms. Users who have not updated stay on 1.1.1 (runtime 1.1.1); a JS hotfix for them
 still has to come from a branch with runtime 1.1.1.
 
+**First OTA for runtime 1.1.2 (2026-12-12, streak reminders):** update group `06cd5d84-f73d-42b4-8655-bd972a9ced2c`
+(iOS update `01a26b57-8206-7592-8cb1-6c5bf811678b`), channel `production`, environment `production`, iOS only, source
+`9387ef7` (= `main` at `2e90c68`, PR #88). Adds the streak-reminder toggle in Profile → Notifications and opens the camera
+with the friend preselected when the reminder is tapped. Published after the owner confirmed and after the backend it
+needs (migration `20261212120000_streak_reminders`, `push-dispatch` v18, `process-data-exports` v8); details in
+[BACKEND_DEPLOYMENT_2026-12-12.md](BACKEND_DEPLOYMENT_2026-12-12.md). Not yet confirmed on a device.
+
+**Second OTA for runtime 1.1.2 (2026-12-12, same evening):** update group `23304895-1ef8-4668-8c5f-d61602505739`
+(iOS update `01a26b6e-8f78-7085-9a1a-86d337014887`), channel `production`, environment `production`, iOS only, source
+`main` at `a1bc406` (= the first OTA + PR #90, JS only). Memories: Select in the navigation bar to delete several
+memories at once, and the soft scroll edge under the header like the other Profile screens. Published after the owner
+confirmed; lint, typecheck, 1315 tests, `check:ios-config` and `check:release-env` passed on that tree. Not yet
+confirmed on a device.
+
 ### Submission
 
 **Submitted to App Review 2026-12-11 09:42 UTC** through the ASC API: version `971d4956…` (release type MANUAL, so it
