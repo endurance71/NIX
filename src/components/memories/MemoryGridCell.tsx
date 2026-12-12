@@ -19,6 +19,9 @@ type MemoryGridCellProps = {
   entry: MemoryEntry;
   size: number;
   accessibilityLabel: string;
+  /** Selection mode: a tap toggles `selected` instead of opening the memory. */
+  selecting?: boolean;
+  selected?: boolean;
   onPress: (entry: MemoryEntry) => void;
 };
 
@@ -26,7 +29,14 @@ type MemoryGridCellProps = {
  * One square of the album grid: the decrypted thumbnail lives in memory only (data URI). Opening
  * it zooms the square into the viewer and back (iOS 18+ zoom transition, like Photos).
  */
-export function MemoryGridCell({ entry, size, accessibilityLabel, onPress }: MemoryGridCellProps) {
+export function MemoryGridCell({
+  entry,
+  size,
+  accessibilityLabel,
+  selecting = false,
+  selected = false,
+  onPress,
+}: MemoryGridCellProps) {
   const { colors } = useAppTheme();
   const motionEnabled = useMotionEnabled();
   // Keyed by id: FlashList recycles this component for another memory.
@@ -56,6 +66,7 @@ export function MemoryGridCell({ entry, size, accessibilityLabel, onPress }: Mem
         collapsable={false}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
+        accessibilityState={selecting ? { selected } : undefined}
         onPress={() => onPress(entry)}
         style={({ pressed }) => [
           styles.cell,
@@ -95,8 +106,25 @@ export function MemoryGridCell({ entry, size, accessibilityLabel, onPress }: Mem
             ) : null}
           </View>
         ) : null}
+        {selecting ? <SelectionMark selected={selected} /> : null}
       </Pressable>
     </LinkZoomTransitionSource>
+  );
+}
+
+/** Photos-style mark: an empty ring that fills with the accent when the square is chosen. */
+function SelectionMark({ selected }: { selected: boolean }) {
+  const { colors } = useAppTheme();
+  return (
+    <View style={[styles.selectionLayer, selected ? { backgroundColor: colors.cinemaScrim } : null]} pointerEvents="none">
+      <View style={[styles.selectionMark, selected ? { backgroundColor: colors.cameraControlTint } : null]}>
+        <AppIcon
+          name={selected ? 'checkCircleFill' : 'circle'}
+          size={22}
+          color={selected ? colors.accent : colors.cameraControlTint}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -121,6 +149,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
+  },
+  selectionLayer: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'flex-end',
+    justifyContent: 'flex-end',
+    padding: 5,
+  },
+  selectionMark: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   duration: {
     ...typography.caption,

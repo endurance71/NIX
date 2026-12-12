@@ -3,6 +3,7 @@ import { useAuth } from './useAuth';
 import type { MemoriesPreference, MemoryEntry } from '../lib/memories';
 import {
   deleteAllMemories,
+  deleteMemories,
   deleteMemory,
   getMemoriesPreference,
   listMemories,
@@ -62,6 +63,7 @@ export function useMemoriesAlbum() {
       return setMemoriesPreference(ownerId, enabled);
     },
     remove: (id: string) => (ownerId ? deleteMemory(ownerId, id) : Promise.resolve()),
+    removeMany: (ids: readonly string[]) => (ownerId ? deleteMemories(ownerId, ids) : Promise.resolve()),
     removeAll: () => (ownerId ? deleteAllMemories(ownerId) : Promise.resolve()),
   };
 }

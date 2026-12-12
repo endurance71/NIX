@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  pruneMemorySelection,
+  toggleMemorySelection,
   MEMORY_CHUNK_BYTES,
   MEMORY_CHUNK_OVERHEAD_BYTES,
   formatMemoriesMegabytes,
@@ -156,5 +158,19 @@ describe('memory helpers', () => {
     expect(formatMemoryDuration(7_400)).toBe('0:07');
     expect(formatMemoryDuration(65_000)).toBe('1:05');
     expect(formatMemoryDuration(null)).toBeNull();
+  });
+});
+
+describe('memories selection', () => {
+  it('toggles one memory in and out', () => {
+    const once = toggleMemorySelection(new Set(), 'a');
+    expect([...once]).toEqual(['a']);
+    expect([...toggleMemorySelection(once, 'a')]).toEqual([]);
+  });
+
+  it('drops memories that are gone and keeps the same set otherwise', () => {
+    const selection = new Set(['a', 'b']);
+    expect(pruneMemorySelection(selection, [{ id: 'a' }, { id: 'b' }, { id: 'c' }])).toBe(selection);
+    expect([...pruneMemorySelection(selection, [{ id: 'b' }])]).toEqual(['b']);
   });
 });

@@ -1,4 +1,16 @@
-import { ActivityIndicator, Alert, Platform, StyleSheet, Text as RNText, View, useWindowDimensions } from 'react-native';
+import { useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text as RNText,
+  View,
+  useWindowDimensions,
+  type ScrollViewProps,
+} from 'react-native';
+import { ScrollViewMarker } from 'react-native-screens/experimental';
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { FlashList } from '@shopify/flash-list';
@@ -17,9 +29,12 @@ import {
   formatMemoryDate,
   groupMemoriesByMonth,
   memoriesTotalBytes,
+  pruneMemorySelection,
+  toggleMemorySelection,
   type MemoryEntry,
 } from '../../lib/memories';
 import { resolveAppIconName } from '../../theme/app-icons';
+import { SOFT_SCROLL_EDGE_EFFECTS } from '../../theme/scrollEdge';
 import { typography } from '../../theme/typography';
 import { MemoryGridCell } from './MemoryGridCell';
 import { MEMORIES_ZOOM_SOURCE_ID, moveMemoriesZoomFocus } from '../../lib/memoriesZoom';
@@ -48,6 +63,101 @@ function buildRows(entries: readonly MemoryEntry[], locale: string): MemoriesRow
   ]);
 }
 
+/**
+ * The grid's scroll view behind a marker: the stack looks for its scroll view along the screen's
+ * first-child chain, never reaches FlashList's, and iOS 27 then draws the hard cutoff under the
+ * header instead of the soft fade of every other screen. Module-level: FlashList keys it by identity.
+ */
+function MemoriesScrollView(props: ScrollViewProps) {
+  return (
+    <ScrollViewMarker style={styles.container} scrollEdgeEffects={SOFT_SCROLL_EDGE_EFFECTS}>
+      <ScrollView {...props} />
+    </ScrollViewMarker>
+  );
+}
+
+type MemoriesHeaderItemsProps = {
+  selecting: boolean;
+  selectedCount: number;
+  canSelect: boolean;
+  onSelect: () => void;
+  onDone: () => void;
+  onDelete: () => void;
+};
+
+/** Native navigation-bar title and buttons: Select, or Delete + Done while choosing memories. */
+function MemoriesHeaderItems({ selecting, selectedCount, canSelect, onSelect, onDone, onDelete }: MemoriesHeaderItemsProps) {
+  const { t } = useTranslation();
+  const { colors } = useAppTheme();
+  let title = t('memories.title');
+  if (selecting) title = selectedCount > 0 ? t('memories.selectedCount', { count: selectedCount }) : t('memories.selectTitle');
+  return (
+    <>
+      <Stack.Screen.Title style={{ color: colors.label }}>{title}</Stack.Screen.Title>
+      {selecting ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            icon={resolveAppIconName('trash')}
+            accessibilityLabel={t('memories.deleteSelected')}
+            tintColor={colors.destructive}
+            disabled={selectedCount === 0}
+            onPress={onDelete}
+          />
+          <Stack.Toolbar.Button variant="done" onPress={onDone}>
+            {t('memories.selectDone')}
+          </Stack.Toolbar.Button>
+        </Stack.Toolbar>
+      ) : canSelect ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button onPress={onSelect}>{t('memories.select')}</Stack.Toolbar.Button>
+        </Stack.Toolbar>
+      ) : null}
+    </>
+  );
+}
+
+const NO_SELECTION: ReadonlySet<string> = new Set();
+
+/** Choosing several memories to delete; leaving the screen or emptying the album ends it. */
+function useMemoriesSelection(entries: readonly MemoryEntry[] | null, removeMany: (ids: readonly string[]) => Promise<void>) {
+  const { t } = useTranslation();
+  const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
+  // Memories that vanished (deleted, pruned by the cap) leave the selection.
+  const live = selection && entries && entries.length > 0 ? pruneMemorySelection(selection, entries) : null;
+  const ids = live ?? NO_SELECTION;
+
+  const confirmDelete = () => {
+    if (ids.size === 0) return;
+    const chosen = [...ids];
+    Alert.alert(t('memories.deleteSelectedTitle', { count: chosen.length }), t('memories.deleteSelectedMessage'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('memories.delete'),
+        style: 'destructive',
+        onPress: () => {
+          void removeMany(chosen).then(
+            () => {
+              setSelection(null);
+              notify('success');
+            },
+            () => notify('error'),
+          );
+        },
+      },
+    ]);
+  };
+
+  return {
+    selecting: live !== null,
+    ids,
+    count: ids.size,
+    start: () => setSelection(new Set()),
+    stop: () => setSelection(null),
+    toggle: (id: string) => setSelection(toggleMemorySelection(ids, id)),
+    confirmDelete,
+  };
+}
+
 /** Profile → Memories: the opt-in switch and the month-grouped grid of sent NiXes. */
 export function MemoriesScreen() {
   const { t } = useTranslation();
@@ -59,6 +169,8 @@ export function MemoriesScreen() {
   const rows = entries ? buildRows(entries, locale) : [];
   const cellSize = Math.floor((width - SIDE_INSET * 2 - GRID_GAP * (COLUMNS - 1)) / COLUMNS);
   const savingEnabled = album.preference === 'on';
+  const selection = useMemoriesSelection(entries, album.removeMany);
+  const { selecting } = selection;
 
   const cellLabel = (entry: MemoryEntry) => {
     const kind = t(entry.mediaType === 'video' ? 'memories.video' : 'memories.photo');
@@ -69,6 +181,10 @@ export function MemoriesScreen() {
   };
 
   const openMemory = (entry: MemoryEntry) => {
+    if (selecting) {
+      selection.toggle(entry.id);
+      return;
+    }
     // The tapped cell becomes the zoom source first, then the viewer is pushed with the source
     // identifier Expo Router's zoom transition looks up (what Link.AppleZoom would add).
     moveMemoriesZoomFocus(entry.id, () => {
@@ -116,7 +232,7 @@ export function MemoriesScreen() {
     </View>
   );
 
-  const footer = entries && entries.length > 0 ? (
+  const footer = entries && entries.length > 0 && !selecting ? (
     <View style={styles.footer}>
       <RNText style={[styles.footnote, styles.centered, { color: colors.secondaryLabel }]}>
         {t('memories.storageFooter', {
@@ -174,7 +290,14 @@ export function MemoriesScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <StatusBar style={statusBarStyle} />
-      <Stack.Screen.Title style={{ color: colors.label }}>{t('memories.title')}</Stack.Screen.Title>
+      <MemoriesHeaderItems
+        selecting={selecting}
+        selectedCount={selection.count}
+        canSelect={(entries?.length ?? 0) > 0}
+        onSelect={selection.start}
+        onDone={selection.stop}
+        onDelete={selection.confirmDelete}
+      />
       <FlashList
         data={rows}
         numColumns={COLUMNS}
@@ -183,6 +306,8 @@ export function MemoriesScreen() {
         overrideItemLayout={(layout, row) => {
           if (row.type === 'header') layout.span = COLUMNS;
         }}
+        extraData={selection.ids}
+        renderScrollComponent={MemoriesScrollView}
         renderItem={({ item: row }) =>
           row.type === 'header' ? (
             <RNText accessibilityRole="header" style={[styles.monthHeader, { color: colors.label }]}>
@@ -192,7 +317,14 @@ export function MemoriesScreen() {
             // Each column is a third of the inset width; pinning the outer cells to its edges keeps
             // the gaps between all three equal.
             <View style={[styles.cellWrap, { alignItems: CELL_ALIGN[row.column] }]}>
-              <MemoryGridCell entry={row.entry} size={cellSize} accessibilityLabel={cellLabel(row.entry)} onPress={openMemory} />
+              <MemoryGridCell
+                entry={row.entry}
+                size={cellSize}
+                accessibilityLabel={cellLabel(row.entry)}
+                selecting={selecting}
+                selected={selection.ids.has(row.entry.id)}
+                onPress={openMemory}
+              />
             </View>
           )
         }

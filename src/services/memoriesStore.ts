@@ -471,12 +471,21 @@ export function sweepMemoryTempFiles(now = Date.now()) {
 // ─── deletion ─────────────────────────────────────────────────────────────────
 
 export async function deleteMemory(ownerId: string, id: string) {
+  await deleteMemories(ownerId, [id]);
+}
+
+/** Album selection → Delete: one index write for all the chosen memories, then their files. */
+export async function deleteMemories(ownerId: string, ids: readonly string[]) {
+  if (ids.length === 0) return;
+  const doomed = new Set(ids);
   await operations.run(ownerId, async () => {
     const index = await readIndexUnlocked(ownerId);
-    index.entries = index.entries.filter((entry) => entry.id !== id);
+    index.entries = index.entries.filter((entry) => !doomed.has(entry.id));
     await writeIndexUnlocked(index);
-    deleteEntryFiles(ownerId, id);
-    thumbnailCache.delete(`${ownerId}:${id}`);
+    for (const id of doomed) {
+      deleteEntryFiles(ownerId, id);
+      thumbnailCache.delete(`${ownerId}:${id}`);
+    }
   });
   emit(ownerId);
 }
