@@ -10,6 +10,7 @@ import {
   cappedPushBadge,
   isConversationMuteActive,
   isPushCategoryEnabled,
+  streakReminderDay,
   type PushDevice,
   type PushJob,
 } from '../_shared/push.ts';
@@ -55,9 +56,25 @@ Deno.serve(async (req) => {
 
   /**
    * Whether the event still exists as described by the job. For reactions it
-   * also returns the validated emoji so the send path does not re-read the row.
+   * also returns the validated emoji, and for streak reminders the streak
+   * length, so the send path does not re-read the rows.
    */
-  const checkCurrent = async (job: PushJob): Promise<{ current: boolean; reactionEmoji?: string | null }> => {
+  const checkCurrent = async (
+    job: PushJob
+  ): Promise<{ current: boolean; reactionEmoji?: string | null; streakDays?: number | null }> => {
+    if (job.event_type === 'streak_at_risk') {
+      // Re-checked at send time: a NiX sent since 20:00, a block or an unfriend makes it stale.
+      const day = streakReminderDay(job.event_key);
+      if (!day) return { current: false };
+      const { data: days, error: statusError } = await client.rpc('get_streak_reminder_status', {
+        p_recipient_id: job.recipient_id,
+        p_peer_id: job.actor_id,
+        p_day: day,
+      });
+      if (statusError) throw statusError;
+      const streakDays = typeof days === 'number' ? days : 0;
+      return { current: streakDays >= 3, streakDays };
+    }
     if (job.event_type === 'new_nix') {
       const { data: row } = await client.from('nixes').select('sender_id, receiver_id, status')
         .eq('id', job.entity_id).maybeSingle();
@@ -115,7 +132,8 @@ Deno.serve(async (req) => {
       const checksPreferences = job.event_type !== 'capture_attempt';
       const checksMute = job.event_type === 'new_nix'
         || job.event_type === 'new_text_message'
-        || job.event_type === 'message_reaction';
+        || job.event_type === 'message_reaction'
+        || job.event_type === 'streak_at_risk';
 
       // DB-12: every read below is independent, so they run as one wave instead
       // of ~7 sequential round trips. The decisions are still applied in the old
@@ -136,7 +154,7 @@ Deno.serve(async (req) => {
         checksPreferences
           ? client
             .from('notification_preferences')
-            .select('messages_enabled,reactions_enabled,friends_enabled')
+            .select('messages_enabled,reactions_enabled,friends_enabled,streaks_enabled')
             .eq('user_id', job.recipient_id)
             .maybeSingle()
           : Promise.resolve({ data: null }),
@@ -197,6 +215,7 @@ Deno.serve(async (req) => {
       const communication = COMMUNICATION_EVENTS.has(job.event_type);
       const senderAvatarUrl = communication ? await signedAvatarUrl(client, actor?.avatar_storage_path) : null;
       const reactionEmoji = currentCheck.reactionEmoji ?? null;
+      const streakDays = currentCheck.streakDays ?? null;
       let retryableFailure: string | null = null;
 
       for (let offset = 0; offset < devices.length; offset += 100) {
@@ -205,7 +224,7 @@ Deno.serve(async (req) => {
           to: device.expo_push_token,
           sound: 'default',
           badge,
-          ...pushCopy(job.event_type, actorLabel, device.locale, reactionEmoji),
+          ...pushCopy(job.event_type, actorLabel, device.locale, reactionEmoji, streakDays),
           ...(ttl === undefined ? {} : { ttl }),
           // Inline "Reply" text field (the app registers the `nix_reply` category on iOS).
           ...(REPLYABLE_EVENTS.has(job.event_type) ? { categoryId: 'nix_reply' } : {}),

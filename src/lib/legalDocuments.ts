@@ -49,7 +49,7 @@ export const legalDocuments: Record<'pl' | 'en', { privacy: LegalDocument; terms
         },
         {
           title: '§ 9. Powiadomienia push',
-          body: '1. Powiadomienia push są wysyłane wyłącznie za zgodą udzieloną w systemie iOS; Użytkownik może je wyłączyć w Aplikacji lub w ustawieniach systemu.\n2. Powiadomienie zawiera nazwę i awatar nadawcy oraz rodzaj zdarzenia; nie zawiera treści Wiadomości, zdjęcia ani nagrania. W celu prezentacji powiadomienia jako wiadomości system iOS może zapisać na urządzeniu nazwę i awatar nadawcy (np. na potrzeby sugestii Siri i trybów skupienia).\n3. Powiadomienie o próbie utrwalenia NiX-a jest wysyłane niezależnie od ustawień powiadomień o wiadomościach w Aplikacji.',
+          body: '1. Powiadomienia push są wysyłane wyłącznie za zgodą udzieloną w systemie iOS; Użytkownik może je wyłączyć w Aplikacji lub w ustawieniach systemu.\n2. Powiadomienie zawiera nazwę i awatar nadawcy oraz rodzaj zdarzenia; nie zawiera treści Wiadomości, zdjęcia ani nagrania. W celu prezentacji powiadomienia jako wiadomości system iOS może zapisać na urządzeniu nazwę i awatar nadawcy (np. na potrzeby sugestii Siri i trybów skupienia).\n3. Powiadomienie o próbie utrwalenia NiX-a jest wysyłane niezależnie od ustawień powiadomień o wiadomościach w Aplikacji.\n4. Gdy seria wymiany NiX-ów ze Znajomym trwa co najmniej 3 dni i może skończyć się o północy, Aplikacja może o godzinie 20:00 wysłać przypomnienie o serii. Przypomnienia można wyłączyć w Aplikacji (Profil → Powiadomienia).',
         },
         {
           title: '§ 10. Uprawnienia urządzenia',
@@ -148,7 +148,7 @@ export const legalDocuments: Record<'pl' | 'en', { privacy: LegalDocument; terms
         },
         {
           title: '9. Push notifications',
-          body: '1. Push notifications are sent only with the permission granted in iOS; the User may turn them off in the App or in the system settings.\n2. A notification contains the sender\'s name and avatar and the type of event; it does not contain the Message content, photo or video. To present a notification as a message, iOS may store the sender\'s name and avatar on the device (for example for Siri suggestions and Focus).\n3. A notification about an attempt to capture a NiX is sent regardless of the App\'s message-notification settings.',
+          body: '1. Push notifications are sent only with the permission granted in iOS; the User may turn them off in the App or in the system settings.\n2. A notification contains the sender\'s name and avatar and the type of event; it does not contain the Message content, photo or video. To present a notification as a message, iOS may store the sender\'s name and avatar on the device (for example for Siri suggestions and Focus).\n3. A notification about an attempt to capture a NiX is sent regardless of the App\'s message-notification settings.\n4. When a streak of NiX exchanges with a Friend has lasted at least 3 days and may end at midnight, the App may send a streak reminder at 8 PM. Reminders can be turned off in the App (Profile → Notifications).',
         },
         {
           title: '10. Device permissions',

@@ -1,3 +1,5 @@
+import { replyWithNixHref } from './viewerReactions';
+
 export const PUSH_NOTIFICATION_TYPES = [
   'new_nix',
   'friend_request',
@@ -5,6 +7,7 @@ export const PUSH_NOTIFICATION_TYPES = [
   'new_text_message',
   'message_reaction',
   'capture_attempt',
+  'streak_at_risk',
 ] as const;
 
 export type PushNotificationType = (typeof PUSH_NOTIFICATION_TYPES)[number];
@@ -37,11 +40,16 @@ export function parsePushNotificationData(
 export type PushRouteTarget =
   | '/(tabs)/inbox'
   | '/(tabs)/profile/friends'
-  | { pathname: '/chat/[peerId]'; params: { peerId: string } };
+  | { pathname: '/chat/[peerId]'; params: { peerId: string } }
+  | ReturnType<typeof replyWithNixHref>;
 
 export function routeForPushNotification(
   data: PushNotificationData
 ): PushRouteTarget {
+  if (data.type === 'streak_at_risk') {
+    // Keep the streak: the camera with the friend already chosen as the recipient.
+    return replyWithNixHref(data.actorId);
+  }
   if (data.type === 'new_text_message' || data.type === 'message_reaction' || data.type === 'capture_attempt') {
     return { pathname: '/chat/[peerId]', params: { peerId: data.actorId } };
   }
@@ -49,6 +57,14 @@ export function routeForPushNotification(
     return '/(tabs)/profile/friends';
   }
   return '/(tabs)/inbox';
+}
+
+/**
+ * The camera lives in the `(tabs)` route itself: `dismissTo` pops any modal or chat back to it,
+ * while `navigate` from the root stack would push a second `(tabs)` (see `replyWithNixHref`).
+ */
+export function pushNavigationMethod(data: PushNotificationData): 'navigate' | 'dismissTo' {
+  return data.type === 'streak_at_risk' ? 'dismissTo' : 'navigate';
 }
 
 /** Pushes about the conversation the user is looking at; `new_nix` arrives in that chat too (NOTIF-11). */

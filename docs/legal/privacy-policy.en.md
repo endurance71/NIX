@@ -69,7 +69,8 @@ c) complying with legal obligations, including providing information to competen
 
 1. Push notifications are sent only with the permission granted in iOS; the User may turn them off in the App or in the system settings.  
 2. A notification contains the sender's name and avatar and the type of event; it does not contain the Message content, photo or video. To present a notification as a message, iOS may store the sender's name and avatar on the device (for example for Siri suggestions and Focus).  
-3. A notification about an attempt to capture a NiX is sent regardless of the App's message-notification settings.
+3. A notification about an attempt to capture a NiX is sent regardless of the App's message-notification settings.  
+4. When a streak of NiX exchanges with a Friend has lasted at least 3 days and may end at midnight, the App may send a streak reminder at 8 PM. Reminders can be turned off in the App (Profile → Notifications).
 
 ## 10. Device permissions
 

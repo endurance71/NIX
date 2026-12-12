@@ -77,6 +77,7 @@ const expected = [
   '20261015102000_child_safety_report_reason.sql',
   '20261015103000_privacy_retention_fixes.sql',
   '20261015110000_capture_policy_sender_grant.sql',
+  '20261212120000_streak_reminders.sql',
 ];
 
 const actual = (await readdir(migrationsDir)).filter((name) => name.endsWith('.sql')).sort();

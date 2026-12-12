@@ -13,6 +13,7 @@ const EVENT_TYPES: PushEventType[] = [
   'capture_attempt',
   'friend_request',
   'friend_accepted',
+  'streak_at_risk',
 ];
 
 Deno.test('push title is the actor and the body describes the action (NOTIF-13)', () => {
@@ -65,4 +66,26 @@ Deno.test('friend events and capture alerts keep the provider default ttl', () =
   assertEquals(pushTtlSeconds('friend_request', '2020-01-01T00:00:00.000Z'), undefined);
   assertEquals(pushTtlSeconds('friend_accepted', '2020-01-01T00:00:00.000Z'), undefined);
   assertEquals(pushTtlSeconds('capture_attempt', '2020-01-01T00:00:00.000Z'), undefined);
+});
+
+Deno.test('streak reminder names the friend and the streak length (PL/EN)', () => {
+  assertEquals(pushCopy('streak_at_risk', 'Ada', 'pl', null, 12), {
+    title: 'Ada',
+    body: 'Seria 🔥 12 dni kończy się o północy. Wyślij NiX!',
+  });
+  assertEquals(pushCopy('streak_at_risk', 'Ada', 'en', null, 3), {
+    title: 'Ada',
+    body: 'Your 🔥 3-day streak ends at midnight. Send a NiX!',
+  });
+  // Without a valid length (or below the 3-day threshold) the copy has no number.
+  assertEquals(pushCopy('streak_at_risk', 'Ada', 'pl').body, 'Wasza seria 🔥 kończy się o północy. Wyślij NiX!');
+  assertEquals(pushCopy('streak_at_risk', 'Ada', 'en', null, 2).body, 'Your 🔥 streak ends at midnight. Send a NiX!');
+});
+
+Deno.test('streak reminders live until midnight (4 h after the 20:00 enqueue)', () => {
+  const created = '2026-11-20T19:00:00.000Z';
+  const at = (iso: string) => new Date(iso).getTime();
+  assertEquals(pushTtlSeconds('streak_at_risk', created, at('2026-11-20T19:00:00.000Z')), 14400);
+  assertEquals(pushTtlSeconds('streak_at_risk', created, at('2026-11-20T22:30:00.000Z')), 1800);
+  assertEquals(pushTtlSeconds('streak_at_risk', created, at('2026-11-20T23:00:00.000Z')), 0);
 });

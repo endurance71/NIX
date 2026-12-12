@@ -109,6 +109,18 @@ export default function NotificationPreferencesScreen() {
             onSwitchValueChange={(enabled) => void update('friends_enabled', enabled)}
             disabled={!categoriesEditable}
           />
+          <NativeSettingsRow
+            title={t('notifications.streaks')}
+            supportingText={
+              preferences
+                ? t('notifications.streaksDescription')
+                : `${t('notifications.streaksDescription')} · ${t('notifications.stateUnknown')}`
+            }
+            icon="streak"
+            switchValue={preferences?.streaks_enabled}
+            onSwitchValueChange={(enabled) => void update('streaks_enabled', enabled)}
+            disabled={!categoriesEditable}
+          />
         </NativeSettingsSection>
       </SettingsListScreen>
       <Stack.Screen.Title style={{ color: colors.label }}>

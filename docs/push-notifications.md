@@ -1,6 +1,6 @@
 # Powiadomienia push — konfiguracja i operacje
 
-NiX używa `expo-notifications`, Expo Push Service oraz dwóch Supabase Edge Functions. Powiadomienia są transakcyjne. Token i przełącznik są przypisane do instalacji urządzenia (`installation_id`).
+NiX używa `expo-notifications`, Expo Push Service oraz dwóch Supabase Edge Functions. Powiadomienia są transakcyjne, z jednym wyjątkiem: przypomnieniem o serii, które użytkownik może wyłączyć. Token i przełącznik są przypisane do instalacji urządzenia (`installation_id`).
 
 ## Typy zdarzeń
 
@@ -12,12 +12,25 @@ NiX używa `expo-notifications`, Expo Push Service oraz dwóch Supabase Edge Fun
 | `friend_request` | zaproszenie pending | zaproszony | Inbox |
 | `friend_accepted` | akceptacja | inicjator | Znajomi |
 | `capture_attempt` | próba nagrania ekranu | nadawca nixa | czat z aktorem |
+| `streak_at_risk` | 20:00 Europe/Warsaw, seria ≥ 3 dni, dziś jeszcze niekompletna | strona pary, która dziś nie wysłała NiX-a (maks. 3 najdłuższe serie na osobę) | aparat z wybranym znajomym (`/(tabs)?recipientId=`, `router.dismissTo`) |
 
 Treść (`supabase/functions/_shared/push.ts`, `pushCopy`): tytuł to nadawca (nazwa wyświetlana albo `@username`), a treść opisuje akcję w formie neutralnej płciowo, np. „Wysyła Ci wiadomość” albo „Reakcja na Twoją wiadomość: ❤️”. Język wynika z `locale` urządzenia. `new_nix`, `new_text_message` i `message_reaction` mają ważność 1 h, liczoną od `job.created_at` (`PUSH_EVENT_TTL_SECONDS`). Ponowiony job dostaje tylko pozostały czas, a job starszy niż godzina kończy jako `skipped` / `expired_event`. Expo Push nie obsługuje grupowania wątków iOS (`thread-id`), więc wymagałoby to Notification Service Extension.
 
 Na pierwszym planie handler wycisza powiadomienia czatu, reakcji i `new_nix` od rozmówcy, którego czat jest właśnie widoczny (`claimActiveChatPeer`, ustawiane przez `useFocusEffect`). Tap używa `router.navigate`, więc nie dubluje już otwartego czatu.
 
 `message_reaction`: `entity_id` = id reakcji; `event_key` = `message_reaction:{reactionId}:{emoji}` (zmiana emoji = nowy job). Badge ikony **nie** rośnie od reakcji (jak friend events) — nadal tylko nieprzeczytane NiXy.
+
+`streak_at_risk` (migracja `20261212120000_streak_reminders.sql`):
+- Cron `enqueue-streak-reminders` uruchamia się co godzinę (`0 * * * *`). `private.enqueue_streak_reminders()` działa tylko w godzinie 20 czasu Europe/Warsaw, co obsługuje też zmianę czasu (DST).
+- `entity_id` to id znajomości. `event_key` = `streak_at_risk:{dzień}:{odbiorca}:{znajomy}`, więc jeden dzień nie dubluje jobów.
+- Przed wysłaniem `push-dispatch` woła `get_streak_reminder_status` (tylko `service_role`) i pomija job jako `stale_event`, gdy:
+  - odbiorca wysłał już NiX-a;
+  - dzień się skończył;
+  - jest blokada albo koniec znajomości.
+- Ta sama funkcja zwraca długość serii do treści: „Seria 🔥 N dni kończy się o północy. Wyślij NiX!”.
+- Ważność 4 h od enqueue, czyli do północy.
+- Szanuje `notification_preferences.streaks_enabled` (domyślnie `true`, przełącznik w Profil → Powiadomienia) i wyciszenie rozmowy.
+- Nie jest powiadomieniem komunikacyjnym: bez awatara i bez akcji „Odpowiedz”.
 
 ## Odpowiedź z powiadomienia
 
@@ -49,7 +62,8 @@ Na pierwszym planie handler wycisza powiadomienia czatu, reakcji i `new_nix` od 
 7. Skonfiguruj Apple Push Notifications key przez `eas credentials`, a następnie wykonaj nowy development build i production/TestFlight build. Push nie należy testować w Expo Go.
 8. Production/TestFlight: potwierdź `aps-environment=production` w podpisanych entitlements IPA (w repo `ios/NiX/NiX.entitlements` może zostać `development` dla lokalnych buildów — EAS nadpisuje przy store/TF).
 9. Reakcje: zastosuj `20260724160000_add_message_reaction_push.sql` i ponownie wdróż `push-dispatch` (`supabase db push` / apply migracji + `supabase functions deploy push-dispatch`).
-10. Crony warunkowe (`20261011111000_push_pipeline_efficiency.sql`): joby `push-dispatch`, `push-receipts` i `cleanup-nix-due` mają te same nazwy i harmonogramy, ale wywołują `private.invoke_*_if_due()`. Funkcja Edge jest wołana tylko wtedy, gdy `private.push_dispatch_has_due_jobs()`, `private.push_receipts_has_due_deliveries()` lub `private.cleanup_nix_has_due_items()` znajdzie pracę. Trigger INSERT na `push_notification_jobs` nadal wysyła od razu. Każda zmiana warunku w `claim_push_notification_jobs` wymaga aktualizacji `push_dispatch_has_due_jobs`.
+10. Przypomnienia o seriach: zastosuj `20261212120000_streak_reminders.sql`, a potem wdróż `push-dispatch` i `process-data-exports`. Starszy `push-dispatch` oznaczyłby joby `streak_at_risk` jako `stale_event`, więc ich nie wyśle. Kolejność: migracja → funkcje → OTA klienta.
+11. Crony warunkowe (`20261011111000_push_pipeline_efficiency.sql`): joby `push-dispatch`, `push-receipts` i `cleanup-nix-due` mają te same nazwy i harmonogramy, ale wywołują `private.invoke_*_if_due()`. Funkcja Edge jest wołana tylko wtedy, gdy `private.push_dispatch_has_due_jobs()`, `private.push_receipts_has_due_deliveries()` lub `private.cleanup_nix_has_due_items()` znajdzie pracę. Trigger INSERT na `push_notification_jobs` nadal wysyła od razu. Każda zmiana warunku w `claim_push_notification_jobs` wymaga aktualizacji `push_dispatch_has_due_jobs`.
 
 Nie zapisuj `EXPO_ACCESS_TOKEN` ani service role key w repozytorium. Funkcje wymagają Bearera service-role (dokładny klucz albo JWT z `role=service_role` po weryfikacji bramy).
 

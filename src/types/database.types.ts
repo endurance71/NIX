@@ -106,6 +106,7 @@ type DomainRows = {
         messages_enabled: boolean;
         reactions_enabled: boolean;
         friends_enabled: boolean;
+        streaks_enabled: boolean;
         updated_at: string;
     };
     conversation_mutes: {
@@ -143,7 +144,14 @@ type DomainRows = {
     };
     push_notification_jobs: {
         id: string;
-        event_type: 'new_nix' | 'friend_request' | 'friend_accepted';
+        event_type:
+            | 'new_nix'
+            | 'friend_request'
+            | 'friend_accepted'
+            | 'new_text_message'
+            | 'message_reaction'
+            | 'capture_attempt'
+            | 'streak_at_risk';
         event_key: string;
         recipient_id: string;
         actor_id: string;
