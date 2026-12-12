@@ -242,3 +242,19 @@ export function formatMemoryDate(timestamp: number, locale: string, withYear = f
   }
   return formatter.format(new Date(timestamp));
 }
+
+/** Album selection: drops ids whose memory is gone; returns the same set when nothing changed. */
+export function pruneMemorySelection(selection: ReadonlySet<string>, entries: readonly Pick<MemoryEntry, 'id'>[]): ReadonlySet<string> {
+  const present = new Set(entries.map((entry) => entry.id));
+  for (const id of selection) {
+    if (!present.has(id)) return new Set([...selection].filter((value) => present.has(value)));
+  }
+  return selection;
+}
+
+/** Album selection: adds or removes one memory. */
+export function toggleMemorySelection(selection: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(selection);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
