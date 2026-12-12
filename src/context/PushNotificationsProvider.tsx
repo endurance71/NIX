@@ -38,6 +38,7 @@ import {
 } from '../services/pushNotificationService';
 import {
   parsePushNotificationData,
+  pushNavigationMethod,
   routeForPushNotification,
   shouldSuppressForegroundPush,
 } from '../lib/pushNotificationPayload';
@@ -178,6 +179,8 @@ async function processPushNotificationResponse({
     ]);
   } else if (data.type === 'friend_accepted') {
     await queryClient.invalidateQueries({ queryKey: queryKeys.acceptedFriends });
+  } else if (data.type === 'streak_at_risk') {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.friendStreaks });
   } else {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.inboxNixesBundle }),
@@ -185,8 +188,11 @@ async function processPushNotificationResponse({
     ]);
   }
   trackEvent('push_notification_opened', { type: data.type });
-  // `navigate` reuses an already open chat/tab instead of stacking a duplicate screen (NOTIF-11).
-  router.navigate(routeForPushNotification(data) as any);
+  // `navigate` reuses an already open chat/tab instead of stacking a duplicate screen (NOTIF-11);
+  // the camera tab is reached with `dismissTo` so a modal on top is closed rather than covered.
+  const route = routeForPushNotification(data) as any;
+  if (pushNavigationMethod(data) === 'dismissTo') router.dismissTo(route);
+  else router.navigate(route);
   await Notifications.clearLastNotificationResponseAsync();
 }
 

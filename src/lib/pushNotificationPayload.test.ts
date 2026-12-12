@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parsePushNotificationData, routeForPushNotification, shouldSuppressForegroundPush } from './pushNotificationPayload';
+import {
+  parsePushNotificationData,
+  pushNavigationMethod,
+  routeForPushNotification,
+  shouldSuppressForegroundPush,
+} from './pushNotificationPayload';
 
 describe('push notification payload', () => {
   const base = {
@@ -15,6 +20,7 @@ describe('push notification payload', () => {
     'new_text_message',
     'message_reaction',
     'capture_attempt',
+    'streak_at_risk',
   ] as const)('accepts the supported %s payload', (type) => {
     expect(parsePushNotificationData({ ...base, type })).toEqual({ ...base, type });
   });
@@ -41,6 +47,22 @@ describe('push notification payload', () => {
       pathname: '/chat/[peerId]',
       params: { peerId: '22222222-2222-2222-2222-222222222222' },
     });
+  });
+
+  it('opens the camera with the friend preselected for a streak reminder', () => {
+    const data = { ...base, type: 'streak_at_risk' } as const;
+    expect(routeForPushNotification(data)).toEqual({
+      pathname: '/(tabs)',
+      params: { recipientId: '22222222-2222-2222-2222-222222222222' },
+    });
+    expect(pushNavigationMethod(data)).toBe('dismissTo');
+    expect(pushNavigationMethod({ ...base, type: 'new_text_message' })).toBe('navigate');
+  });
+
+  it('never hides a streak reminder, even while that friend\'s chat is open', () => {
+    expect(
+      shouldSuppressForegroundPush({ ...base, type: 'streak_at_risk' }, '22222222-2222-2222-2222-222222222222')
+    ).toBe(false);
   });
 
   it('suppresses foreground pushes from the active chat peer, including new_nix', () => {

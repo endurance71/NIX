@@ -1299,6 +1299,7 @@ export type Database = {
                     "reactions_enabled": boolean;
                     "friends_enabled": boolean;
                     "updated_at": string;
+                    "streaks_enabled": boolean;
                 };
                 Insert: {
                     "user_id": string;
@@ -1306,6 +1307,7 @@ export type Database = {
                     "reactions_enabled"?: boolean;
                     "friends_enabled"?: boolean;
                     "updated_at"?: string;
+                    "streaks_enabled"?: boolean;
                 };
                 Update: {
                     "user_id"?: string;
@@ -1313,6 +1315,7 @@ export type Database = {
                     "reactions_enabled"?: boolean;
                     "friends_enabled"?: boolean;
                     "updated_at"?: string;
+                    "streaks_enabled"?: boolean;
                 };
                 Relationships: [
                     {
@@ -2384,6 +2387,14 @@ export type Database = {
                     "exists": boolean;
                 })[];
             };
+            "get_streak_reminder_status": {
+                Args: {
+                    "p_recipient_id": string | null;
+                    "p_peer_id": string | null;
+                    "p_day": string | null;
+                };
+                Returns: number;
+            };
             "get_unread_inbox_count": {
                 Args: Record<PropertyKey, never>;
                 Returns: number;
@@ -2696,6 +2707,14 @@ export type Database = {
                     "p_messages_enabled": boolean | null;
                     "p_reactions_enabled": boolean | null;
                     "p_friends_enabled": boolean | null;
+                };
+                Returns: Database['public']['Tables']["notification_preferences"]['Row'];
+            } | {
+                Args: {
+                    "p_messages_enabled": boolean | null;
+                    "p_reactions_enabled": boolean | null;
+                    "p_friends_enabled": boolean | null;
+                    "p_streaks_enabled": boolean | null;
                 };
                 Returns: Database['public']['Tables']["notification_preferences"]['Row'];
             };

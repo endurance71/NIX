@@ -94,7 +94,7 @@ async function processJob(
         .eq('status', 'sent')
         .is('cleaned_at', null),
       service.from('product_analytics_preferences').select(DATA_EXPORT_ANALYTICS_PREFERENCE_COLUMNS).eq('user_id', userId).maybeSingle(),
-      service.from('notification_preferences').select('messages_enabled,reactions_enabled,friends_enabled,updated_at').eq('user_id', userId).maybeSingle(),
+      service.from('notification_preferences').select('messages_enabled,reactions_enabled,friends_enabled,streaks_enabled,updated_at').eq('user_id', userId).maybeSingle(),
       service.from('user_activation_state').select('skipped_at,completed_at,dismissed_at,last_shown_at,updated_at').eq('user_id', userId).maybeSingle(),
       service.from('app_installations').select('device_name,system_version,app_version,locale,last_seen_at,revoked_at').eq('user_id', userId),
       service.from('user_blocks')

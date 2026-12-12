@@ -69,7 +69,8 @@ c) wypełnienia obowiązków prawnych, w tym udzielania informacji uprawnionym o
 
 1. Powiadomienia push są wysyłane wyłącznie za zgodą udzieloną w systemie iOS; Użytkownik może je wyłączyć w Aplikacji lub w ustawieniach systemu.  
 2. Powiadomienie zawiera nazwę i awatar nadawcy oraz rodzaj zdarzenia; nie zawiera treści Wiadomości, zdjęcia ani nagrania. W celu prezentacji powiadomienia jako wiadomości system iOS może zapisać na urządzeniu nazwę i awatar nadawcy (np. na potrzeby sugestii Siri i trybów skupienia).  
-3. Powiadomienie o próbie utrwalenia NiX-a jest wysyłane niezależnie od ustawień powiadomień o wiadomościach w Aplikacji.
+3. Powiadomienie o próbie utrwalenia NiX-a jest wysyłane niezależnie od ustawień powiadomień o wiadomościach w Aplikacji.  
+4. Gdy seria wymiany NiX-ów ze Znajomym trwa co najmniej 3 dni i może skończyć się o północy, Aplikacja może o godzinie 20:00 wysłać przypomnienie o serii. Przypomnienia można wyłączyć w Aplikacji (Profil → Powiadomienia).
 
 ## § 10. Uprawnienia urządzenia
 
