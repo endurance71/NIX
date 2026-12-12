@@ -4,7 +4,16 @@
 > Dated sprint plans and audit snapshots are historical evidence and must link
 > here instead of presenting their old binary state as current.
 
-## In App Review — 1.1.2 (20), submitted 2026-12-11
+## Released — 1.1.2 (20), 2026-12-12
+
+**Approved by App Review and released 2026-12-12.** The review submission `1056f721…` is COMPLETE; the version waited in
+PENDING_DEVELOPER_RELEASE (release type MANUAL) and, at the owner's request, was released through the ASC API
+(`appStoreVersionReleaseRequests`, 15:56 UTC) after a check that it was 1.1.2 with build 20 in that state. It is now
+**READY_FOR_SALE / READY_FOR_DISTRIBUTION**. OTAs for runtime 1.1.2 now reach App Store users as well as TestFlight, so
+publish one only after the owner confirms. Users who have not updated stay on 1.1.1 (runtime 1.1.1); a JS hotfix for them
+still has to come from a branch with runtime 1.1.1.
+
+### Submission
 
 **Submitted to App Review 2026-12-11 09:42 UTC** through the ASC API: version `971d4956…` (release type MANUAL, so it
 waits for the owner after approval), build 20, review submission `1056f721…`, state WAITING_FOR_REVIEW. What's New was
@@ -13,7 +22,7 @@ stability fixes). Description and App Review Information (contact, demo account 
 characters) carried over from 1.1.1 unchanged. Before the submission the demo pair was checked: friends (accepted), no
 block, 6 saved text messages and 2 unviewed NiXes (a photo and a video, A→B). Migration
 `20261015110000_capture_policy_sender_grant` is applied in production and the live `get_capture_policy_for_sender`
-matches it. Until a decision: no OTA to `production` except critical fixes.
+matches it.
 
 ## TestFlight — 1.1.2 (20), runtime 1.1.2, uploaded 2026-12-11
 
