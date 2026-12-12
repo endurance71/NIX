@@ -36,6 +36,23 @@
 - **Pola:** `useNativeState` z `@expo/ui` — przekazywane jako `nativeValue` do `AuthTextField` / `AuthSecureField`; odczyt wartości przy submit przez `.value`.
 - **Antywzorzec:** `FieldGroup` wewnątrz RN `ScrollView` lub ze sztywną `height` — powoduje zagnieżdżony scroll pól.
 
+## Testy bazy (pgTAP) lokalnie z Colimą
+
+Testy z `supabase/tests/*.sql` puszczasz na lokalnym stacku, nigdy na produkcji (`xjdjlxfulpqpundkcdul`).
+
+```bash
+colima start ci                      # ustawia kontekst Dockera na colima-ci
+npx supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor,postgres-meta --ignore-health-check
+npm run test:supabase-db
+npx supabase stop --no-backup        # następny start = czysta baza od migracji
+```
+
+- `--ignore-health-check`: pod Colimą próba gotowości kong/rest potrafi przekroczyć limit czasu, choć migracje i Postgres są gotowe.
+- `supabase/roles.sql` tworzy `pg_cron` przed migracjami (przy pierwszym `start` i przy `db reset`). Na produkcji pg_cron jest preinstalowany, a migracja `20260722193000_enable_push_dispatch_pipeline.sql` tylko nadaje uprawnienia do schematu `cron`. Bez tego pliku czysty start kończy się błędem `schema "cron" does not exist`. Nie używaj `supabase db push --include-roles`: tylko ta flaga wysłałaby ten plik na zdalną bazę.
+- `npm run test:supabase-db` najpierw woła `supabase test db`. Gdy CLI nie widzi katalogu testów w VM (`Result: NOTESTS`, typowe dla projektu na dysku zewnętrznym), skrypt wykonuje każdy plik bezpośrednio przez `psql` w kontenerze `supabase_db_NIX` i na końcu wypisuje wszystkie pliki z błędami.
+- `supabase/tests/fixtures/` to nie testy: używa ich tylko `scripts/c3b-auth-storage-verify.mjs`, a część z nich trwale zmienia konfigurację bazy. Runner je pomija; nie odpalaj ich ręcznie na bazie, na której potem puszczasz testy (po takim użyciu zrób `npx supabase db reset`).
+- Masz już stary stack z nieudanym startem? `npx supabase db reset` albo `npx supabase stop --no-backup` i start od nowa.
+
 ## Bare workflow (`ios/` w repo)
 
 Projekt używa bare workflow: natywny folder iOS jest commitowany, a `app.json` nadal opisuje konfigurację prebuild (plugins, uprawnienia, scheme). EAS Build **nie synchronizuje** automatycznie pól z `app.json` do natywnego projektu, gdy `ios/` istnieje w repo.
