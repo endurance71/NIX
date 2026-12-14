@@ -1,0 +1,11 @@
+-- Local-only bootstrap, applied by the Supabase CLI before migrations on the
+-- first `supabase start` of a fresh stack and on every `supabase db reset`.
+-- `supabase db push` uploads this file only with `--include-roles`; NiX never
+-- passes that flag (see docs/development-workflow.md).
+--
+-- The hosted project has pg_cron preinstalled, so migration
+-- 20260722193000_enable_push_dispatch_pipeline.sql only grants on schema
+-- `cron`. A fresh local Postgres does not create the extension, so without
+-- this line that migration fails with: schema "cron" does not exist.
+-- IF NOT EXISTS keeps it a no-op wherever pg_cron is already installed.
+CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
