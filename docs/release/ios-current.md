@@ -11,8 +11,9 @@ Since 2026-12-24 `main` is at **version and runtime 1.1.3**: the 16 SDK 58 patch
 `expo-file-system` 58.0.18, `expo-notifications` 58.1.12, `expo-updates` 58.0.25, `expo-widgets` 58.0.35,
 `react-native-worklets` 0.13.3 and others). They change native iOS code (`ExpoModulesCore`, `ExpoUI`, `ExpoFileSystem`,
 `ExpoNotifications`, `ExpoSQLite`, `RNWorklets` and others), so this needs a new binary (DEPLOY_IOS_TESTFLIGHT.md
-section 5). The `expo-camera` and `expo-widgets` patches carried over unchanged. The build number stays 20 until the
-archive.
+section 5). The `expo-camera` and `expo-widgets` patches carried over unchanged. A new `expo-sqlite` patch (JS) reads
+`bundledExtensions` on first use: 58.0.20 calls `Bundle(identifier:)` on import, which held the first render back by about
+0.6 s on the simulator. The build number stays 20 until the archive.
 
 **No OTA from `main` reaches build 20 (App Store and TestFlight 1.1.2) any more**, and none should be published for
 runtime 1.1.3 until a 1.1.3 binary (local Xcode Archive, Path B) is in TestFlight. A JS hotfix for 1.1.2 users has to be
