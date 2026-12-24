@@ -1,0 +1,38 @@
+diff --git a/node_modules/expo-sqlite/build/SQLiteDatabase.js b/node_modules/expo-sqlite/build/SQLiteDatabase.js
+index 95045b9..b1a924f 100644
+--- a/node_modules/expo-sqlite/build/SQLiteDatabase.js
++++ b/node_modules/expo-sqlite/build/SQLiteDatabase.js
+@@ -413,7 +413,13 @@ import { createDatabasePath } from './pathUtils';
+  */ export const defaultDatabaseDirectory = ExpoSQLite.defaultDatabaseDirectory;
+ /**
+  * The pre-bundled SQLite extensions.
+- */ export const bundledExtensions = ExpoSQLite.bundledExtensions;
++ */ export const bundledExtensions = {
++    // Read on first use. On iOS the native getter calls `Bundle(identifier:)`, which scans every loaded
++    // framework when sqlite-vec is not bundled and blocks the JS thread on import (~0.6 s at app start).
++    get ['sqlite-vec']() {
++        return ExpoSQLite.bundledExtensions['sqlite-vec'];
++    },
++};
+ /**
+  * Open a database.
+  *
+diff --git a/node_modules/expo-sqlite/src/SQLiteDatabase.ts b/node_modules/expo-sqlite/src/SQLiteDatabase.ts
+index e75222f..bce9bcc 100644
+--- a/node_modules/expo-sqlite/src/SQLiteDatabase.ts
++++ b/node_modules/expo-sqlite/src/SQLiteDatabase.ts
+@@ -588,7 +588,13 @@ export const defaultDatabaseDirectory = ExpoSQLite.defaultDatabaseDirectory;
+ export const bundledExtensions: Record<
+   string,
+   { libPath: string; entryPoint: string } | undefined
+-> = ExpoSQLite.bundledExtensions;
++> = {
++  // Read on first use. On iOS the native getter calls `Bundle(identifier:)`, which scans every loaded
++  // framework when sqlite-vec is not bundled and blocks the JS thread on import (~0.6 s at app start).
++  get ['sqlite-vec']() {
++    return ExpoSQLite.bundledExtensions['sqlite-vec'];
++  },
++};
+ 
+ /**
+  * Open a database.
