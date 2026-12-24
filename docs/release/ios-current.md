@@ -4,6 +4,20 @@
 > Dated sprint plans and audit snapshots are historical evidence and must link
 > here instead of presenting their old binary state as current.
 
+## Next binary — 1.1.3, runtime 1.1.3 (not built yet)
+
+Since 2026-12-24 `main` is at **version and runtime 1.1.3**: the 16 SDK 58 patch and minor releases that Expo Doctor and
+`expo install --check` ask for (`expo` 58.1.5, `@expo/ui` 58.2.1, `expo-router` 58.1.2, `expo-camera` 58.0.15,
+`expo-file-system` 58.0.18, `expo-notifications` 58.1.12, `expo-updates` 58.0.25, `expo-widgets` 58.0.35,
+`react-native-worklets` 0.13.3 and others). They change native iOS code (`ExpoModulesCore`, `ExpoUI`, `ExpoFileSystem`,
+`ExpoNotifications`, `ExpoSQLite`, `RNWorklets` and others), so this needs a new binary (DEPLOY_IOS_TESTFLIGHT.md
+section 5). The `expo-camera` and `expo-widgets` patches carried over unchanged. The build number stays 20 until the
+archive.
+
+**No OTA from `main` reaches build 20 (App Store and TestFlight 1.1.2) any more**, and none should be published for
+runtime 1.1.3 until a 1.1.3 binary (local Xcode Archive, Path B) is in TestFlight. A JS hotfix for 1.1.2 users has to be
+published from a branch cut before this change (`main` at `7948b3b`), with its lockfile and runtime 1.1.2.
+
 ## Released — 1.1.2 (20), 2026-12-12
 
 **Approved by App Review and released 2026-12-12.** The review submission `1056f721…` is COMPLETE; the version waited in
