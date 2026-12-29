@@ -41,3 +41,19 @@ export function resolveBootstrapRedirect(input: {
     return input.segments[1] === 'onboarding' ? null : '/(auth)/onboarding';
   return inAuthGroup ? '/(tabs)' : null;
 }
+
+/** Upper bound on how long a redirect that never lands may hold the splash. */
+export const REDIRECT_SPLASH_TIMEOUT_MS = 2000;
+
+/**
+ * The splash stays up while the mounted route is about to be replaced, and until the screen it is
+ * replaced with is really shown (`redirectLanded`): the route changes before the native screen.
+ */
+export function shouldReleaseSplash(input: {
+  ready: boolean;
+  redirectPending: boolean;
+  redirectLanded: boolean;
+  timedOut: boolean;
+}) {
+  return input.ready && (input.timedOut || (!input.redirectPending && input.redirectLanded));
+}
