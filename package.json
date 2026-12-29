@@ -162,7 +162,7 @@
     "source-map-js": "1.2.2",
     "@modelcontextprotocol/sdk": "1.32.1",
     "hono": "4.13.26",
-    "ip-address": "10.7.3",
+    "ip-address": "10.7.4",
     "smol-toml": "1.9.0",
     "react-native-svg": {
       "css-select": "7.0.0"
