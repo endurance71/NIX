@@ -654,6 +654,7 @@ Kopiuj wiersz po każdym uploadzie binary **lub** po OTA:
 
 | Data | Wersja | Build / Update | Commit | Ścieżka (A OTA / B Xcode) | Środowisko | Status | Uwagi |
 | ---- | ------ | -------------- | ------ | ------------------------ | ---------- | ------ | ----- |
+| 2026-12-29 | 1.1.2 | OTA `d162e110` | `f70fb8b` | A | production | published | runtime 1.1.2; no flash of the camera before sign-in on a signed-out cold start (PR #96); real account and offline start not checked on a device |
 | 2026-12-11 | 1.1.2 | 20 | `cdf16e2` + build bump | B | production | App Store: released 2026-12-12 | runtime 1.1.2; react-native 0.88.2; viewer honours sender's screenshot permission; Apple Distribution, aps-environment production; EAS Lint and test blocked by free-plan CI minutes, gates run locally; evidence `~/.nix-ops/release-1.1.2-20/` |
 | 2026-12-09 | 1.1.1 | 19 | `02ee35d` | B | production | uploaded ASC, processing | runtime 1.1.1; SDK 58 patch releases; camera low-light (wide lens default, 1/15 s) + capture haptics; ShipApp logo; chat 24 h hint; EAS Lint and test blocked by free-plan CI minutes, gates run locally; evidence `~/.nix-ops/release-1.1.1-19/` |
 | 2026-09-12 | 1.0.11 | OTA `874edb39` | `8688bfb` | A | production | published | poll `get_own_text_moderation_job` + Privacy Azure; then flag TRUE; evidence `~/.nix-ops/p0-3-s6/DECISION4-FLAG-ON-20260912.md` |

@@ -27,6 +27,16 @@ memories at once, and the soft scroll edge under the header like the other Profi
 confirmed; lint, typecheck, 1315 tests, `check:ios-config` and `check:release-env` passed on that tree. Not yet
 confirmed on a device.
 
+**Third OTA for runtime 1.1.2 (2026-12-29, launch fix):** update group `d162e110-a341-44e6-bcd6-47e320b786c9`
+(iOS update `01a2c141-1ae9-72a8-8205-dbcaa51f0a6a`), channel `production`, environment `production`, iOS only, source
+`main` at `f70fb8b` (= the second OTA + PR #96, and the JS dependency patches from PR #92 and #94). A signed-out cold
+start goes from the splash straight to sign-in, without a flash of the camera and tabs; the splash is about 0.4 s longer
+there. Published after the owner confirmed; lint, typecheck, 1323 tests, knip, `audit:reviewed`, `check:ios-config`,
+`check:sentry-disabled` and `check:release-env` passed on that tree. The published manifest, bundle and all 39 assets
+were downloaded as a 1.1.2 client and their hashes match. **Not checked in a running app before publishing:** a cold
+start with a real account, offline, onboarding and an invite link (logic tests only). To roll back, republish group
+`23304895-1ef8-4668-8c5f-d61602505739`.
+
 ### Submission
 
 **Submitted to App Review 2026-12-11 09:42 UTC** through the ASC API: version `971d4956…` (release type MANUAL, so it
