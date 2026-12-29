@@ -1,4 +1,8 @@
 import Foundation
+#if canImport(FoundationNetworking)
+// Linux only (the CI test): URLSession lives in its own module there.
+import FoundationNetworking
+#endif
 
 // Standalone: swiftc ios/NativeUploadControl.swift tests/NativeUploadControlTests.swift -o /tmp/nix-upload-control-tests
 @main

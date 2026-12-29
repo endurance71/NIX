@@ -9,8 +9,9 @@ permissions:
   contents: read
 
 jobs:
+  # Pure Foundation code, so it runs on Linux: macOS runners were often unavailable for hours.
   native-upload-policy:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
