@@ -6,7 +6,7 @@
 
 ## Next binary — 1.1.3, runtime 1.1.3 (not built yet)
 
-Since 2026-12-24 `main` is at **version and runtime 1.1.3**: the 16 SDK 58 patch and minor releases that Expo Doctor and
+Since 2026-12-29 (PR #93) `main` is at **version and runtime 1.1.3**: the 16 SDK 58 patch and minor releases that Expo Doctor and
 `expo install --check` ask for (`expo` 58.1.5, `@expo/ui` 58.2.1, `expo-router` 58.1.2, `expo-camera` 58.0.15,
 `expo-file-system` 58.0.18, `expo-notifications` 58.1.12, `expo-updates` 58.0.25, `expo-widgets` 58.0.35,
 `react-native-worklets` 0.13.3 and others). They change native iOS code (`ExpoModulesCore`, `ExpoUI`, `ExpoFileSystem`,
@@ -17,7 +17,9 @@ section 5). The `expo-camera` and `expo-widgets` patches carried over unchanged.
 
 **No OTA from `main` reaches build 20 (App Store and TestFlight 1.1.2) any more**, and none should be published for
 runtime 1.1.3 until a 1.1.3 binary (local Xcode Archive, Path B) is in TestFlight. A JS hotfix for 1.1.2 users has to be
-published from a branch cut before this change (`main` at `7948b3b`), with its lockfile and runtime 1.1.2.
+published from a branch cut from `main` at `4cbceb6`, the last commit before PR #93, with its lockfile and runtime 1.1.2.
+Do not start from an older commit: anything before `f70fb8b` lacks the launch fix from the third OTA below, so publishing
+from it would take that fix away from users.
 
 ## Released — 1.1.2 (20), 2026-12-12
 
@@ -49,7 +51,8 @@ start goes from the splash straight to sign-in, without a flash of the camera an
 there. Published after the owner confirmed; lint, typecheck, 1323 tests, knip, `audit:reviewed`, `check:ios-config`,
 `check:sentry-disabled` and `check:release-env` passed on that tree. The published manifest, bundle and all 39 assets
 were downloaded as a 1.1.2 client and their hashes match. **Not checked in a running app before publishing:** a cold
-start with a real account, offline, onboarding and an invite link (logic tests only). To roll back, republish group
+start with a real account, offline, onboarding and an invite link (logic tests only). The owner confirmed on 2026-12-29
+that the OTA works; which of these cases that covered was not recorded. To roll back, republish group
 `23304895-1ef8-4668-8c5f-d61602505739`.
 
 ### Submission
