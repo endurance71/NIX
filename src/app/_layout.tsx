@@ -1,4 +1,9 @@
-import { resolveBootstrapFailure, resolveBootstrapRedirect } from '../lib/bootstrapPresentation';
+import {
+  REDIRECT_SPLASH_TIMEOUT_MS,
+  resolveBootstrapFailure,
+  resolveBootstrapRedirect,
+  shouldReleaseSplash,
+} from '../lib/bootstrapPresentation';
 import { Stack, router, useNavigationContainerRef, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -298,6 +303,8 @@ function AppStack({
   canUseNetworkSession,
   needsOnboarding,
   canPromptPush,
+  animateRootSwitch,
+  onRootGroupShown,
   colors,
   statusBarStyle,
   t,
@@ -306,10 +313,20 @@ function AppStack({
   canUseNetworkSession: boolean;
   needsOnboarding: boolean;
   canPromptPush: boolean;
+  animateRootSwitch: boolean;
+  onRootGroupShown: (group: string) => void;
   colors: AppColors;
   statusBarStyle: AppStatusBarStyle;
   t: TFunction;
 }) {
+  const rootGroupProps = (group: string) => ({
+    options: { animation: animateRootSwitch ? 'default' : 'none' } as const,
+    listeners: {
+      transitionEnd: (event: { data: { closing: boolean } }) => {
+        if (!event.data.closing) onRootGroupShown(group);
+      },
+    },
+  });
   const content = (
     <>
       <StatusBar style={statusBarStyle} hidden={false} />
@@ -332,8 +349,8 @@ function AppStack({
           fullScreenGestureEnabled: false,
         }}
       >
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(tabs)" {...rootGroupProps('(tabs)')} />
+        <Stack.Screen name="(auth)" {...rootGroupProps('(auth)')} />
         <Stack.Screen name="preview" options={{ presentation: 'card', headerShown: false, contentStyle: { backgroundColor: colors.cinemaBackground } }} />
         {/*
           Full-screen media over the current screen: fades in/out, and the viewer draws its own
@@ -635,6 +652,71 @@ function replaceWhenNavigationReady(
 }
 
 /**
+ * Hides the splash once the first screen is the right one: the Stack mounts on the tabs, the
+ * redirect to sign-in or onboarding only follows in an effect, and the route changes before the
+ * native screen does. A redirect that never lands holds the splash for
+ * `REDIRECT_SPLASH_TIMEOUT_MS` at most.
+ */
+function useSplashRelease(ready: boolean, redirectPending: boolean, rootGroup: string | undefined) {
+  const [released, setReleased] = useState(false);
+  const [redirected, setRedirected] = useState(false);
+  const [shownGroup, setShownGroup] = useState<string | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
+  if (redirectPending && !redirected) setRedirected(true);
+  const redirectLanded = !redirected || shownGroup === rootGroup;
+  if (!released && shouldReleaseSplash({ ready, redirectPending, redirectLanded, timedOut })) {
+    setReleased(true);
+  }
+
+  useEffect(() => {
+    if (released) {
+      SplashScreen.hideAsync().catch(() => {});
+      return undefined;
+    }
+    if (!ready) return undefined;
+    const timeout = setTimeout(() => setTimedOut(true), REDIRECT_SPLASH_TIMEOUT_MS);
+    return () => clearTimeout(timeout);
+  }, [ready, released]);
+
+  return { released, onRootGroupShown: setShownGroup };
+}
+
+/**
+ * Sends the user where the bootstrap says they belong, with the splash up until they are there.
+ * `atHome`: routing may run and has nothing left to redirect.
+ */
+function useBootstrapRedirect({
+  appReady,
+  blockingStatus,
+  segments,
+  ...bootstrap
+}: Parameters<typeof resolveBootstrapRedirect>[0] & { blockingStatus: boolean }) {
+  // The Stack can now stay mounted under a verification prompt; routing must wait for it
+  // (an offline user mid-onboarding must not be sent to the tabs).
+  const canRoute = appReady && !blockingStatus;
+  const destination = resolveBootstrapRedirect({ ...bootstrap, appReady: canRoute, segments });
+
+  // PERF-6: also wait for the persisted accent (bounded by a short timeout) so the first frame
+  // after the splash already has it.
+  const accentReady = useAccentPreferenceReady();
+  const { released, onRootGroupShown } = useSplashRelease(
+    appReady && accentReady,
+    destination !== null,
+    segments[0],
+  );
+
+  const navigationRef = useNavigationContainerRef();
+  useEffect(() => {
+    if (!destination) return undefined;
+    return replaceWhenNavigationReady(navigationRef, destination);
+    // `segments`: a navigation that moves elsewhere before the redirect lands must not cancel it.
+  }, [destination, navigationRef, segments]);
+
+  // A redirect under the splash must not slide in through its fade; later switches animate.
+  return { atHome: canRoute && !destination, animateRootSwitch: released, onRootGroupShown };
+}
+
+/**
  * The one place an invite link opens its screen: from the saved token, once the app can show it.
  * A token opens once per link — later segment changes (before the screen settles and clears it)
  * must not stack a second invite screen; opening the link again does open it again.
@@ -745,42 +827,19 @@ function RootNavigator() {
     }
   }, [bootstrap.status, bootstrapFailureStage]);
 
-  // PERF-6: also wait for the persisted accent (bounded by a short timeout) so the first frame
-  // after the splash already has it.
-  const accentReady = useAccentPreferenceReady();
-  useEffect(() => {
-    if (appReady && accentReady) {
-      SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [accentReady, appReady]);
-
-  const navigationRef = useNavigationContainerRef();
-  useEffect(() => {
-    const destination = resolveBootstrapRedirect({
-      // The Stack can now stay mounted under a verification prompt; routing must wait for it
-      // (an offline user mid-onboarding must not be sent to the tabs).
-      appReady: appReady && !blockingStatus,
-      status: bootstrap.status,
-      hasSession: Boolean(session),
-      needsOnboarding,
-      segments,
-    });
-    if (!destination) return undefined;
-    return replaceWhenNavigationReady(navigationRef, destination);
-  }, [appReady, blockingStatus, bootstrap.status, navigationRef, needsOnboarding, segments, session]);
+  const { atHome, animateRootSwitch, onRootGroupShown } = useBootstrapRedirect({
+    appReady,
+    blockingStatus,
+    status: bootstrap.status,
+    hasSession: Boolean(session),
+    needsOnboarding,
+    segments,
+  });
 
   const signedOut = authStatus === 'anonymous' && !userId;
   const signedInNow = useSignedInThisRun(signedOut, userId);
   useWelcomePresentation(
-    appReady
-      && !blockingStatus
-      && !resolveBootstrapRedirect({
-        appReady: true,
-        status: bootstrap.status,
-        hasSession: Boolean(session),
-        needsOnboarding,
-        segments,
-      }),
+    atHome,
     segments,
     userId,
     signedInNow,
@@ -833,6 +892,8 @@ function RootNavigator() {
         canUseNetworkSession={canUseNetworkSession}
         needsOnboarding={needsOnboarding}
         canPromptPush={canOfferPushPrompt(needsOnboarding, segments[0], userId, signedInNow)}
+        animateRootSwitch={animateRootSwitch}
+        onRootGroupShown={onRootGroupShown}
         colors={colors}
         statusBarStyle={statusBarStyle}
         t={t}
